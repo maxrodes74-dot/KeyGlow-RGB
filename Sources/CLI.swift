@@ -14,7 +14,10 @@ rgb - control the keyboard (Keychron Q1 Ultra 8K or Razer Reclusa), no vendor so
 The look: layered lighting drawn by the menu bar app, which must be running (USB or Bluetooth)
   rgb base <color|rainbow|painted|off>         what the keys show at rest
   rgb base breathe <low%> <high%> | steady     make the base swell between two brightness levels, or hold still
+  rgb base <effect> [speed 0-100]              one of the Keychron's own animations:
+                                    wave, rise, cycle, chevron, rings, twinrings, pinwheel, spiral, beacon, spin, swirl, confetti, sparkle, heatmap, rain
   rgb ripple|flash|sweep [color|random|none]   what a key press does (flash is the panel's Glow); add demo to play a few
+  rgb ripple|flash ... soft|sharp   soft: the Keychron's own glow or ring, each key fading by itself (needs rgb base off)
   rgb paint <color> <keys...>       color individual keys for the painted base   rgb paint red wasd
                                     keys: w, esc, space, enter, left…  groups: all, letters, numbers, wasd, arrows, mods, nav
   rgb status                        what the menu bar app is doing: drawing, key presses heard, frames sent

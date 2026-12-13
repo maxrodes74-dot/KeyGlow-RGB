@@ -12,6 +12,9 @@ protocol KeyboardControl: AnyObject {
     /// moving by itself (a breath, a drifting rainbow).
     var restWhileReacting: TimeInterval { get }
     var restWhileDrifting: TimeInterval { get }
+    /// True when every key shows the same brightness and only its color is its own. A glow on dark
+    /// keys is then drawn as a patch of keys that shrinks, because no key can be dimmer than the next.
+    var sharesOneBrightness: Bool { get }
 
     /// Ten-byte effect body the keys are showing now.
     func effect() async throws -> [UInt8]
@@ -46,6 +49,8 @@ protocol KeyboardControl: AnyObject {
 }
 
 extension KeyboardControl {
+    var sharesOneBrightness: Bool { false }
+
     /// The Razer keeps a picture only until it sleeps.
     func storePicture(_ rows: [[RGB]], breathePeriod: Double?) async throws -> Bool { false }
 

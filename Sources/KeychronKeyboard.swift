@@ -22,9 +22,29 @@ final class KeychronKeyboard: KeyboardControl {
         var seconds = 0.6
         /// The whole reaction is the keyboard's own glow, so the app lights nothing itself.
         var only = false
+        /// Which of the keyboard's press effects the dark keys run: the pressed key alone, unless set otherwise.
+        var effect = Mode.reactive
+        /// The effect's speed byte, when it is not worked out from `seconds`.
+        var speed: UInt8?
     }
 
-    private enum Mode {
+    /// One of the keyboard's own animations, shown on every key in place of a picture.
+    struct Animation: Equatable {
+        var effect: UInt8
+        /// For an animation drawn in one color.
+        var color: RGB?
+        var speed: UInt8
+    }
+
+    /// The keyboard's press effects that fade each key by itself.
+    enum PressEffect {
+        /// The pressed key and the keys around it, fading outward.
+        static let softGlow: UInt8 = 19
+        /// A ring that spreads from the pressed key, in every color or in one.
+        static let rainbowRing: UInt8 = 21, ring: UInt8 = 22
+    }
+
+    enum Mode {
         static let solid: UInt8 = 1, breathing: UInt8 = 2, cycleAll: UInt8 = 4, cycleLeftRight: UInt8 = 5
         static let raindrops: UInt8 = 14, reactive: UInt8 = 18, perKey: UInt8 = 23, mixed: UInt8 = 24
     }
@@ -34,6 +54,7 @@ final class KeychronKeyboard: KeyboardControl {
         var regions: [UInt8]     // 0 lit, 1 dark
         var level: UInt8
         var dark: DarkKeys
+        var animation: Animation?
     }
 
     static let ledCount = 82
@@ -63,6 +84,8 @@ final class KeychronKeyboard: KeyboardControl {
     private var holdUntil: TimeInterval = 0
 
     var darkKeys = DarkKeys()
+    /// Set to have the keyboard run one of its own animations on every key; frames then change nothing on the keys.
+    var ownAnimation: Animation?
 
     init(link: KeychronHID) {
         self.link = link
@@ -74,6 +97,7 @@ final class KeychronKeyboard: KeyboardControl {
     let supportsActuation = false
     let restWhileReacting: TimeInterval = 0.008
     let restWhileDrifting: TimeInterval = 0.02
+    let sharesOneBrightness = true
 
     // MARK: Lighting values
 
@@ -161,6 +185,12 @@ final class KeychronKeyboard: KeyboardControl {
         guard rows.count == Self.ledAt.count, rows.allSatisfy({ $0.count == Self.ledAt[0].count }) else {
             throw RGBError("A key-color frame for this keyboard must be \(Self.ledAt.count) rows of \(Self.ledAt[0].count) colors.")
         }
+        if let ownAnimation {
+            // Every key runs the animation at the brightness the user chose; the colors on record stay as they are.
+            fraction = 1
+            let kept = sent?.colors ?? [[UInt8]](repeating: [0, 0, 0], count: Self.ledCount)
+            return Picture(colors: kept, regions: [UInt8](repeating: 0, count: Self.ledCount), level: full, dark: darkKeys, animation: ownAnimation)
+        }
         var colors = [RGB](repeating: .black, count: Self.ledCount)
         for (row, leds) in Self.ledAt.enumerated() {
             for (column, led) in leds.enumerated() { if let led { colors[led] = rows[row][column] } }
@@ -216,15 +246,20 @@ final class KeychronKeyboard: KeyboardControl {
             requests.append([0xA8, 0x0F, region, 0, 3] + first + [UInt8](repeating: 0, count: 16))
             if whole { requests.append([0xA8, 0x0F, region, 3, 2] + [UInt8](repeating: 0, count: 16)) }
         }
-        if whole {
-            requests.append([0xA8, 0x08, 0x00])   // key-by-key colors hold still
-            list(region: 0, effect: Mode.perKey, hue: 0, saturation: 255, speed: 127)
+        if whole { requests.append([0xA8, 0x08, 0x00]) }   // key-by-key colors hold still
+        if whole || before?.animation != wanted.animation {
+            if let animation = wanted.animation {
+                let hsv = animation.color.map(Self.bytes) ?? [0, 255, 255]
+                list(region: 0, effect: animation.effect, hue: hsv[0], saturation: hsv[1], speed: animation.speed)
+            } else {
+                list(region: 0, effect: Mode.perKey, hue: 0, saturation: 255, speed: 127)
+            }
         }
         if before?.dark != wanted.dark {
             let hsv = Self.bytes(wanted.dark.color)
             // The glow lasts 65280 / (speed + 1) ms.
-            let speed = wanted.dark.glows ? UInt8(min(max(65.28 / max(wanted.dark.seconds, 0.26) - 1, 12), 255)) : 255
-            list(region: 1, effect: Mode.reactive, hue: hsv[0], saturation: hsv[1], speed: speed)
+            let speed = wanted.dark.speed ?? (wanted.dark.glows ? UInt8(min(max(65.28 / max(wanted.dark.seconds, 0.26) - 1, 12), 255)) : 255)
+            list(region: 1, effect: wanted.dark.effect, hue: hsv[0], saturation: hsv[1], speed: speed)
         }
         // A key that is about to light up gets its color before it joins the lit region.
         for start in stride(from: 0, to: Self.ledCount, by: 9) {

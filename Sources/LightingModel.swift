@@ -4,7 +4,7 @@ import ServiceManagement
 
 /// How the keys look at rest, as the panel offers it.
 enum KeysStyle: String, CaseIterable, Identifiable {
-    case solid, breathe, rainbow, paint, off
+    case solid, breathe, rainbow, paint, effects, off
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum KeysStyle: String, CaseIterable, Identifiable {
         case .breathe: return "Breathe"
         case .rainbow: return "Rainbow"
         case .paint: return "Paint"
+        case .effects: return "Effects"
         case .off: return "Off"
         }
     }
@@ -24,6 +25,7 @@ enum KeysStyle: String, CaseIterable, Identifiable {
         case .breathe: return "wind"
         case .rainbow: return "rainbow"
         case .paint: return "paintbrush.pointed.fill"
+        case .effects: return "wand.and.stars"
         case .off: return "moon.fill"
         }
     }
@@ -92,6 +94,10 @@ final class LightingModel: ObservableObject {
     @Published var layoutName = KeyMap.layout.name
     /// Only the Razer's switches have an adjustable actuation point.
     var hasActuation: Bool { layoutName == KeyLayout.reclusa.name }
+    /// The Keychron runs animations and press effects of its own, in which each key fades by itself.
+    var hasOwnEffects: Bool { layoutName == KeyLayout.q1Ultra.name }
+    /// The choices for how the keys look, for the keyboard in use.
+    var keysStyles: [KeysStyle] { KeysStyle.allCases.filter { $0 != .effects || hasOwnEffects } }
     /// "USB" or "Bluetooth" once known.
     @Published var transport = ""
     /// Percent, when the keyboard has told. A Keychron tells only over Bluetooth, so this is nil on its receiver.
@@ -154,6 +160,7 @@ final class LightingModel: ObservableObject {
             case .off: return .off
             case .rainbow: return .rainbow
             case .painted: return .paint
+            case .animation: return .effects
             case .solid: return look.breathe ? .breathe : .solid
             }
         }
@@ -164,6 +171,7 @@ final class LightingModel: ObservableObject {
                 case .solid, .breathe: look.base = .solid
                 case .rainbow: look.base = .rainbow
                 case .paint: look.base = .painted
+                case .effects: look.base = .animation
                 case .off: look.base = .off
                 }
             }
@@ -236,16 +244,41 @@ final class LightingModel: ObservableObject {
             self.liveColors = colors
         }
         // A Keychron lights its dark keys by itself when they are pressed; tell it how that should look.
-        connection.keychronKeyboard.darkKeys = KeychronKeyboard.DarkKeys(
-            glows: look.reaction != .none,
+        // Its own glow lights the pressed key alone, in one color. So it is the whole reaction only for
+        // the smallest glow in a fixed color; a wider glow, or a color per press, the app draws as a
+        // patch of keys, and the keyboard's glow just covers the moment before the first frame lands.
+        let patch = look.glowsOnDark
+        let keyboardAlone = patch && look.colorMode == .fixed && look.patchIsOneKey
+        let drawn = patch && !keyboardAlone
+        let life = 0.35 + look.fade * 2.9
+        var dark = KeychronKeyboard.DarkKeys(
+            glows: look.reactsToPresses && (!drawn || look.colorMode == .fixed),
             color: look.colorMode == .fixed ? look.reactionColor : RGB(r: 255, g: 255, b: 255),
-            seconds: 0.35 + look.fade * 2.9,
-            only: look.base == .off && look.reaction == .flash
+            seconds: drawn ? life * StudioSettings.patchShare * 0.9 : life,   // over just before the patch is
+            only: keyboardAlone
         )
+        if look.isSoft {
+            // The keyboard's own glow or ring: every key fades by itself, at the one size the keyboard has.
+            dark.glows = true
+            dark.only = true
+            if look.reaction == .flash {
+                dark.effect = KeychronKeyboard.PressEffect.softGlow
+            } else {
+                dark.effect = look.colorMode == .fixed ? KeychronKeyboard.PressEffect.ring : KeychronKeyboard.PressEffect.rainbowRing
+                // The ring moves (speed + 1) / 256 of the keyboard's units a millisecond; a key is about 15 units wide.
+                dark.speed = UInt8(min(max((4 + look.speed * 22) * 3.8 - 1, 8), 255))
+            }
+        }
+        connection.keychronKeyboard.darkKeys = dark
+        connection.keychronKeyboard.ownAnimation = look.base == .animation
+            ? KeychronKeyboard.Animation(effect: UInt8(look.animation.id), color: look.animation.usesColor ? look.baseColor : nil,
+                                         speed: UInt8((16 + look.animationSpeed * 239).rounded()))
+            : nil
         engine.settings = look
         engine.painted = keyColors
         if !engine.isRunning { engine.start() }
-        needsKeyAccess = look.reaction != .none && !engine.isListening
+        // The keyboard's own press effects need nothing from macOS.
+        needsKeyAccess = look.reactsToPresses && !look.isSoft && !engine.isListening
     }
 
     /// Asks macOS again for key presses, after the user has allowed it in System Settings.
@@ -422,7 +455,9 @@ final class LightingModel: ObservableObject {
     /// `rgb base breathe <low%> <high%>` and `rgb base steady`.
     private func lookCommand(_ command: String, _ arguments: [String]) async -> (out: String, err: String, code: Int32) {
         let demo = arguments.contains("demo")
-        let choice = arguments.first { $0 != "demo" }?.lowercased()
+        let words = ["demo", "soft", "sharp"]
+        let choice = arguments.first { !words.contains($0.lowercased()) }?.lowercased()
+        let edge = arguments.map { $0.lowercased() }.last { $0 == "soft" || $0 == "sharp" }
         var failure: String?
         updateLook { look in
             if command == "base" {
@@ -431,13 +466,22 @@ final class LightingModel: ObservableObject {
                 case "painted": look.base = .painted; look.breathe = false
                 case "off", "none": look.base = .off
                 case "steady": look.breathe = false
+                case let text? where OwnEffect.named(text) != nil:
+                    guard hasOwnEffects else { failure = "This keyboard has no animations of its own."; return }
+                    look.base = .animation
+                    look.breathe = false
+                    look.ownEffect = OwnEffect.named(text)?.id
+                    if let speed = arguments.dropFirst().compactMap({ Double($0) }).first {
+                        guard (0...100).contains(speed) else { failure = "The speed is a number from 0 to 100."; return }
+                        look.ownSpeed = speed / 100
+                    }
                 case "breathe":
                     let levels = arguments.dropFirst().compactMap { Double($0) }
                     guard levels.count == 2, levels.allSatisfy({ (0...100).contains($0) }) else {
                         failure = "breathe needs a low and a high brightness, for example: rgb base breathe 10 90"
                         return
                     }
-                    look.base = look.base == .off ? .solid : look.base
+                    look.base = look.base == .off || look.base == .animation ? .solid : look.base
                     look.breathe = true
                     look.breatheLow = min(levels[0], levels[1]) / 100
                     look.breatheHigh = max(levels[0], levels[1]) / 100
@@ -460,19 +504,29 @@ final class LightingModel: ObservableObject {
                 case nil: break
                 }
                 look.reaction = StudioSettings.Reaction(rawValue: command) ?? .ripple
+                if let edge {
+                    guard edge == "sharp" || (hasOwnEffects && look.canBeSoft) else {
+                        failure = "soft is the keyboard's own glow or ripple: it needs a keyboard that has one, and the keys off at rest (rgb base off)."
+                        return
+                    }
+                    look.soft = edge == "soft"
+                }
             }
         }
         if let failure { return ("", "rgb: \(failure)\n", 1) }
 
-        var out = "keys: \(keysStyle.title.lowercased())\(keysStyle.usesColor ? " " + look.baseColor.hexString : ""), "
-            + "when pressed: \(look.reaction.title.lowercased())\(look.reaction == .none ? "" : " (" + (look.colorMode == .fixed ? look.reactionColor.hexString : "random colors") + ")")\n"
+        let keys = look.base == .animation ? "\(look.animation.name.lowercased()) (the keyboard's own, speed \(Int((look.animationSpeed * 100).rounded())))"
+            : "\(keysStyle.title.lowercased())\(keysStyle.usesColor ? " " + look.baseColor.hexString : "")"
+        let pressed = !look.reactsToPresses ? "nothing"
+            : "\(look.reaction.title.lowercased()) (\(look.colorMode == .fixed ? look.reactionColor.hexString : "random colors")\(look.isSoft ? ", soft" : ""))"
+        var out = "keys: \(keys), when pressed: \(pressed)\n"
         if needsKeyAccess { out += "macOS has not allowed RzerRGB to see key presses yet: System Settings > Privacy & Security > Input Monitoring.\n" }
         if look.baseIsMoving {
             let before = engine.framesSent
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             out += "moving base: \(engine.framesSent - before) frames in 2 s\n"
         }
-        if demo, look.reaction != .none {
+        if demo, look.reactsToPresses {
             let before = engine.framesSent
             let started = ProcessInfo.processInfo.systemUptime
             for key in ["f", "j", "space", "esc", "right", "g"] {

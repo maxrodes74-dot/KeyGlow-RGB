@@ -4,6 +4,8 @@ import Foundation
 struct StudioSettings: Codable, Equatable {
     enum Base: String, Codable, CaseIterable {
         case off, solid, rainbow, painted
+        /// One of the keyboard's own animations (`ownEffect`). Only a keyboard that has them offers it.
+        case animation
     }
 
     enum Reaction: String, Codable, CaseIterable {
@@ -38,14 +40,14 @@ struct StudioSettings: Codable, Equatable {
     }
 
     /// True when the base changes over time by itself, so frames must keep flowing with no key pressed.
-    var baseIsMoving: Bool { (breathe && base != .off) || (base == .rainbow && flow > 0.02) }
+    var baseIsMoving: Bool { base != .animation && ((breathe && base != .off) || (base == .rainbow && flow > 0.02)) }
 
     /// The closest thing the keyboard can do by itself. It is what shows over Bluetooth, and what the
     /// keyboard falls back to when this app is not running.
     func fallbackEffect(painted: [String: RGB]) -> Effect {
         switch base {
         case .solid: return breathe ? .breathe([baseColor]) : .solid(baseColor.dimmed(baseLevel))
-        case .rainbow: return .wave(reversed: false)
+        case .rainbow, .animation: return .wave(reversed: false)
         case .painted:
             // The color most keys are painted with.
             let counts = Dictionary(grouping: painted.values.filter { $0 != .black }, by: { $0 }).mapValues(\.count)
@@ -73,7 +75,7 @@ struct StudioSettings: Codable, Equatable {
 
     /// Base brightness at a moment in time.
     func level(at time: TimeInterval) -> Double {
-        guard breathe, base != .off else { return baseLevel }
+        guard breathe, base != .off, base != .animation else { return baseLevel }
         let low = min(breatheLow, breatheHigh), high = max(breatheLow, breatheHigh)
         let phase = 0.5 - 0.5 * cos(2 * Double.pi * time / breathePeriod)
         return low + (high - low) * phase
@@ -87,6 +89,36 @@ struct StudioSettings: Codable, Equatable {
     var size = 0.35
     var fade = 0.45
     var strength = 1.0
+
+    // Added after the first release. Optional, so a look stored by an older version still loads.
+    /// Which of the keyboard's own animations the base is, when `base` is `.animation`: an `OwnEffect` id.
+    var ownEffect: Int?
+    /// 0...1, slow to fast.
+    var ownSpeed: Double?
+    /// When set, a glow or ripple on dark keys is the keyboard's own effect, with each key fading by itself.
+    var soft: Bool?
+
+    var animation: OwnEffect { OwnEffect.all.first { $0.id == ownEffect } ?? OwnEffect.all[0] }
+    var animationSpeed: Double { ownSpeed ?? 0.5 }
+    /// A press does something the app or the keyboard shows. The keyboard's own animations take no press effect.
+    var reactsToPresses: Bool { reaction != .none && base != .animation }
+    /// True when the look allows the keyboard's own press effect: dark keys, and a glow or a ripple.
+    var canBeSoft: Bool { base == .off && (reaction == .flash || reaction == .ripple) }
+    /// True when the press effect is the keyboard's own. Only on a keyboard that has one.
+    var isSoft: Bool { canBeSoft && (soft ?? false) }
+
+    /// A glow on dark keys, for a keyboard with one brightness for all keys, is a patch of lit keys
+    /// around the pressed one. It dims as one and shrinks from its edge; below `patchCut` of its
+    /// first brightness it is gone.
+    static let patchCut = 0.06
+    /// The part of the glow's duration the patch is on the keys for.
+    static var patchShare: Double { 1 - patchCut.squareRoot() }
+    /// How far the patch reaches when the key goes down, in key widths from the pressed key's edge.
+    var patchReach: Double { 0.5 + size * 3.3 }
+    /// True when the patch is the pressed key alone (the next key is one width away).
+    var patchIsOneKey: Bool { patchReach < 1 }
+    /// True when the press reaction is a glow over keys that are otherwise dark.
+    var glowsOnDark: Bool { base == .off && reaction == .flash && !isSoft }
 
     private static let storageKey = "studioSettings"
 
@@ -126,8 +158,62 @@ enum StudioRenderer {
             case .solid: color = settings.baseColor
             case .rainbow: color = RGB(hue: (key.x + key.width / 2) / KeyMap.unitsWide - shift + 1, saturation: 1)
             case .painted: color = painted[key.id] ?? .black
+            case .animation: color = settings.animation.still(key, color: settings.baseColor)
             }
             colors[key.id] = color.dimmed(level)
+        }
+        return colors
+    }
+}
+
+extension StudioRenderer {
+    /// One key press as a patch sees it: where the key is, and how long ago it went down.
+    struct Press {
+        let x: Double
+        let y: Double
+        /// Half of what the pressed key is wider than an ordinary one.
+        let spare: Double
+        let age: TimeInterval
+        let color: RGB
+    }
+
+    /// A glow on dark keys for a keyboard with one brightness: every lit key is as bright as the
+    /// newest press, and each press lights the keys within its reach, which shrinks as it ages.
+    static func patches(_ settings: StudioSettings, presses: [Press], lifetime: Double) -> [String: RGB] {
+        var colors = baseColors(settings, painted: [:])
+        let cut = StudioSettings.patchCut
+        let reach = settings.patchReach
+        let live: [(press: Press, bright: Double, reach: Double)] = presses.compactMap { press in
+            let fade = max(0, 1 - press.age / lifetime)
+            let bright = fade * fade
+            guard bright > cut else { return nil }
+            return (press, bright, reach * (log(bright / cut) / log(1 / cut)).squareRoot())
+        }
+        guard let brightest = live.map(\.bright).max() else { return colors }
+        let level = brightest * settings.strength
+        for key in KeyMap.keys {
+            let x = key.x + key.width / 2
+            let y = Double(key.row) + 0.5
+            var total = 0.0
+            var red = 0.0, green = 0.0, blue = 0.0
+            for (press, bright, reach) in live {
+                // Measured between the nearest edges of the two keys, so a wide key is not further away than a narrow one.
+                let dx = max(0, abs(x - press.x) - max(0, key.width - 1) / 2 - press.spare)
+                let dy = y - press.y
+                guard dx * dx + dy * dy <= reach * reach else { continue }
+                total += bright
+                red += bright * Double(press.color.r)
+                green += bright * Double(press.color.g)
+                blue += bright * Double(press.color.b)
+            }
+            guard total > 0 else { continue }
+            // Where patches overlap their colors blend; the blend is shown at full strength like any other lit key.
+            let blend = RGB(r: UInt8((red / total).rounded()), g: UInt8((green / total).rounded()), b: UInt8((blue / total).rounded()))
+            let (hue, saturation) = blend.hueSaturation
+            let full = RGB(hue: hue, saturation: saturation)
+            // `level` is already a drive level (the fade is squared above), so it scales the color directly.
+            func drive(_ channel: UInt8) -> UInt8 { UInt8((Double(channel) * min(level, 1)).rounded()) }
+            colors[key.id] = RGB(r: drive(full.r), g: drive(full.g), b: drive(full.b))
         }
         return colors
     }
@@ -142,6 +228,8 @@ final class StudioEngine {
         let y: Double
         let start: TimeInterval
         let color: RGB
+        /// Half of what the pressed key is wider than an ordinary one, so a patch starts at its edge.
+        let spare: Double
     }
 
     private static let maxEvents = 24
@@ -182,6 +270,12 @@ final class StudioEngine {
     /// "USB" or "Bluetooth": where `shown` was sent. A picture shown one way is not on the keys the other way.
     private var shownOver = ""
     private var cycleHue = 0.0
+    /// Whether the keyboard being drawn on gives all its keys one brightness. Looked up once per run of frames.
+    private var oneBrightness = false
+    /// True when a glow is drawn as a patch of keys instead of a soft falloff.
+    private var drawsPatches: Bool { oneBrightness && settings.glowsOnDark }
+    /// Seconds a press stays in the picture.
+    private var eventLife: Double { drawsPatches ? lifetime * StudioSettings.patchShare : lifetime }
 
     init(connection: KeyboardConnection, settings: StudioSettings, painted: [String: RGB]) {
         self.connection = connection
@@ -192,7 +286,7 @@ final class StudioEngine {
     // Slider positions (0...1) to real units.
     private var travelSpeed: Double { 4 + settings.speed * 22 }              // key widths per second
     private var ringThickness: Double { 0.35 + settings.size * 1.9 }          // key widths
-    private var glowRadius: Double { 0.28 + settings.size * 2.6 }             // key widths
+    private var glowRadius: Double { settings.isSoft ? 1.0 : 0.28 + settings.size * 2.6 }   // key widths; the keyboard's own glow has one size
     private var lifetime: Double { 0.35 + settings.fade * 2.9 }               // seconds
 
     /// Starts drawing. Returns whether key presses are being heard; false means macOS has not
@@ -223,7 +317,7 @@ final class StudioEngine {
 
     /// Starts a reaction at a key. Called for real presses, the preview, and the demo.
     func press(_ id: String) {
-        guard isRunning, settings.reaction != .none, let key = KeyMap.byID[id] else { return }
+        guard isRunning, settings.reactsToPresses, let key = KeyMap.byID[id] else { return }
         let color: RGB
         switch settings.colorMode {
         case .fixed: color = settings.reactionColor
@@ -232,7 +326,7 @@ final class StudioEngine {
             color = RGB(hue: cycleHue, saturation: 1)
             cycleHue = (cycleHue + 0.11).truncatingRemainder(dividingBy: 1)
         }
-        events.append(Event(x: key.x + key.width / 2, y: Double(key.row) + 0.5, start: ProcessInfo.processInfo.systemUptime, color: color))
+        events.append(Event(x: key.x + key.width / 2, y: Double(key.row) + 0.5, start: ProcessInfo.processInfo.systemUptime, color: color, spare: max(0, key.width - 1) / 2))
         if events.count > Self.maxEvents { events.removeFirst(events.count - Self.maxEvents) }
         if pressWaiting == nil { pressWaiting = ProcessInfo.processInfo.systemUptime }
         animateIfNeeded()
@@ -281,6 +375,7 @@ final class StudioEngine {
             shown = nil
             shownOver = keyboard.transport
         }
+        oneBrightness = keyboard.sharesOneBrightness
         var failures = 0
         while isRunning, !Task.isCancelled {
             if wantsWholePicture {
@@ -289,7 +384,7 @@ final class StudioEngine {
             }
             let drawing = revision
             let now = ProcessInfo.processInfo.systemUptime
-            let life = lifetime
+            let life = eventLife
             events.removeAll { now - $0.start > life }
             let colors = render(at: now)
             let rows = KeyMap.frame(colors)
@@ -353,6 +448,9 @@ final class StudioEngine {
     }
 
     private func render(at now: TimeInterval) -> [String: RGB] {
+        if drawsPatches {
+            return StudioRenderer.patches(settings, presses: events.map { StudioRenderer.Press(x: $0.x, y: $0.y, spare: $0.spare, age: now - $0.start, color: $0.color) }, lifetime: lifetime)
+        }
         var colors = StudioRenderer.baseColors(settings, painted: painted, level: settings.level(at: now), shift: settings.rainbowShift(at: now))
         guard !events.isEmpty else { return colors }
         for key in KeyMap.keys {

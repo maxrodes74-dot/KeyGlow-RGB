@@ -8,6 +8,7 @@ Pick how the keys look and what a key press does; the app draws it on the keyboa
 <p align="center"><img src="docs/panel.png" width="372" alt="The RzerRGB panel: a live picture of the keyboard, brightness, a row of looks, and a row of key press effects"></p>
 
 - **Keys:** solid, breathing, rainbow, painted key by key, or off
+- **Effects:** on a Keychron, fifteen animations the keyboard runs by itself (pinwheel, spiral, typing heatmap, rain and more)
 - **When pressed:** glow, ripple or sweep, in one color or a new one each press
 - Brightness, the idle timer, and the keyboard's battery level
 - A command-line tool, `rgb`, for scripts and shortcuts
@@ -68,7 +69,9 @@ the panel shows a charging bolt on the cable and no number.
 ln -s /Applications/RzerRGB.app/Contents/Resources/rgb /usr/local/bin/rgb
 
 rgb base '#00b7ff'        # keys at rest: a color, rainbow, painted or off
+rgb base pinwheel 60      # a Keychron's own animation and its speed; rgb help lists them
 rgb ripple red            # a key press: ripple, flash or sweep; a color, random or none
+rgb flash teal soft       # with the keys off: the Keychron's own glow, each key fading by itself
 rgb paint red wasd        # color single keys
 rgb brightness 60
 rgb battery
@@ -86,8 +89,10 @@ Both keyboards take lighting commands over a vendor channel of their own, and th
   firmware source ([Keychron/zmk](https://github.com/Keychron/zmk), branch `rtl8762g`). The app sends
   lighting and idle-timer requests and nothing else; `Sources/KeychronHID.swift` refuses the rest
   (key remapping, macros, factory reset, firmware update).
-  The firmware gives every key its own hue but one shared brightness, so a dark key cannot fade:
-  the app uses the keyboard's own glow for those.
+  The firmware gives every key its own hue but one shared brightness, so the app cannot fade one
+  key next to another. A glow or ripple it draws on dark keys is therefore an evenly lit patch whose
+  size you set. Tick **Soft fade** to use the keyboard's own glow or ring instead: each key fades by
+  itself, at the one size the firmware has. The **Effects** animations are the keyboard's own too.
   The resting look is stored in the keyboard, so it stays with the app closed or on Bluetooth.
 - **Razer:** the 90-byte feature reports of Razer's USB keyboards, and Razer's vendor service over Bluetooth.
 

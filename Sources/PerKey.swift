@@ -70,6 +70,40 @@ struct KeyLayout {
         ].merging(extraGroups) { $1 }
     }
 
+    /// A layout whose keys are already placed (the generated Keychron models).
+    init(name: String, rows: Int, columns: Int, unitsWide: Double, keys: [KeyCap], nav: [String], usages: [Int: String]) {
+        self.name = name
+        self.rows = rows
+        self.columns = columns
+        self.unitsWide = unitsWide
+        self.usages = usages
+        self.keys = keys
+        byID = Dictionary(keys.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        groups = [
+            "all": keys.map(\.id),
+            "letters": "abcdefghijklmnopqrstuvwxyz".map { String($0) },
+            "numbers": "1234567890".map { String($0) },
+            "wasd": ["w", "a", "s", "d"],
+            "arrows": ["up", "down", "left", "right"],
+            "mods": ["tab", "caps", "lshift", "rshift", "lctrl", "rctrl", "win", "rwin", "lalt", "ralt", "fn"],
+            "nav": nav,
+            "frow": (1...12).map { "f\($0)" },
+            "numpad": (0...9).map { "kp\($0)" } + ["numlock", "kpdivide", "kpmultiply", "kpminus", "kpplus", "kpenter", "kpdot"],
+        ]
+    }
+
+    /// True for a Keychron Ultra 8K keyboard, whichever model.
+    var isKeychron: Bool { name == KeyLayout.q1Ultra.name || name.hasPrefix("keychron-") }
+
+    /// The layout remembered under `name`, if there is such a keyboard.
+    static func named(_ name: String?) -> KeyLayout? {
+        guard let name else { return nil }
+        if name == KeyLayout.q1Ultra.name { return .q1Ultra }
+        if name == KeyLayout.reclusa.name { return .reclusa }
+        guard name.hasPrefix("keychron-"), let id = Int(name.dropFirst("keychron-".count), radix: 16) else { return nil }
+        return KeychronModel.byProductID[id]?.layout
+    }
+
     /// The key that sends a USB keyboard usage code on this board, if it has one.
     func keyID(forUsage usage: Int) -> String? {
         let id: String?
@@ -169,7 +203,7 @@ struct KeyLayout {
 enum KeyMap {
     private static let storageKey = "keyboardLayout"
 
-    private(set) static var layout: KeyLayout = UserDefaults.standard.string(forKey: storageKey) == KeyLayout.q1Ultra.name ? .q1Ultra : .reclusa
+    private(set) static var layout: KeyLayout = KeyLayout.named(UserDefaults.standard.string(forKey: storageKey)) ?? .reclusa
 
     /// Switches to another keyboard's layout. Returns whether anything changed.
     @discardableResult

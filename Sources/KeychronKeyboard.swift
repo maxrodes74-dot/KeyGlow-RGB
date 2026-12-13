@@ -42,6 +42,8 @@ final class KeychronKeyboard: KeyboardControl {
         static let softGlow: UInt8 = 19
         /// A ring that spreads from the pressed key, in every color or in one.
         static let rainbowRing: UInt8 = 21, ring: UInt8 = 22
+        /// Arms running out along the pressed key's row and column.
+        static let cross: UInt8 = 20
     }
 
     enum Mode {
@@ -57,16 +59,69 @@ final class KeychronKeyboard: KeyboardControl {
         var animation: Animation?
     }
 
-    static let ledCount = 82
-    /// The light under each position of the key matrix (6 rows of 15), as the keyboard reports it.
-    private static let ledAt: [[Int?]] = [
-        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
-        [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
-        [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44],
-        [45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, nil],
-        [59, nil, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, nil, 70, 71],
-        [72, 73, 74, nil, nil, nil, 75, nil, nil, 76, 77, 78, 79, 80, 81],
-    ]
+    /// Which keyboard of the series this is. Changing it forgets the picture, which was for other lights.
+    private(set) var model = KeychronModel.q1Ultra
+    private var ledCount = KeychronModel.q1Ultra.lights
+    /// The light under each position of the key matrix, as the firmware has it for this model.
+    private var ledAt: [[Int?]] = KeychronModel.q1Ultra.lightAt
+    /// `link.session` when the keyboard last confirmed its number of lights.
+    private var checkedSession = -1
+
+    func use(_ other: KeychronModel) {
+        guard other.productID != model.productID else { return }
+        model = other
+        ledCount = other.lights
+        ledAt = other.lightAt
+        sent = nil
+        stored = nil
+        storedBreath = nil
+        frameSession = -1
+        checkedSession = -1
+    }
+
+    /// Asks the keyboard how many lights it has, once per connection, before a picture is drawn on it.
+    /// On the cable a wrong count stops the app drawing. Behind the receiver, which does not say which
+    /// keyboard it serves, the count and the keyboard's own light map pick the model.
+    private func checkLights() async throws {
+        let session = link.session
+        guard checkedSession != session || session == 0 else { return }
+        let reply = try await link.request([0xA8, 0x05])
+        guard reply.count > 3, reply[2] == 0 else { throw RGBError("The Keychron keyboard did not say how many lights it has.") }
+        let count = Int(reply[3])
+        checkedSession = link.session
+        guard count != ledCount || (link.isReceiver && KeychronModel.remembered == nil) else { return }
+        guard link.isReceiver else {
+            throw RGBError("This \(model.name) reports \(count) lights where RzerRGB expects \(ledCount), so it is not drawing on it. Please report this with the keyboard's exact model.")
+        }
+        // Behind the receiver: the keyboard's own map of lights says which model it is.
+        var candidates = KeychronModel.generated.filter { $0.lights == count }
+        if candidates.count > 1 {
+            var map: [[Int?]] = []
+            let rows = candidates.map(\.rows).max() ?? 0
+            for row in 0..<rows {
+                let answer = try await link.request([0xA8, 0x06, UInt8(row), 0xFF, 0xFF, 0xFF])
+                guard answer.count > 3, answer[2] == 0 else { break }
+                map.append(answer.dropFirst(3).map { $0 == 0xFF ? nil : Int($0) })
+            }
+            let matching = candidates.filter { candidate in
+                let wanted = candidate.lightAt
+                return wanted.count <= map.count && wanted.indices.allSatisfy { row in
+                    wanted[row].indices.allSatisfy { column in column < map[row].count && map[row][column] == wanted[row][column] }
+                }
+            }
+            if !matching.isEmpty { candidates = matching }
+        }
+        // Several models can share one light map (they differ only in their case); the one already in use wins.
+        guard let found = candidates.first(where: { $0.productID == model.productID }) ?? candidates.first else {
+            throw RGBError("The keyboard behind the receiver has \(count) lights, which matches no Keychron this app knows. Plug in its cable once so the app can tell which model it is.")
+        }
+        KeychronModel.remembered = found
+        guard found.productID != model.productID else { return }
+        use(found)
+        checkedSession = link.session
+        KeyMap.use(found.layout)
+        throw RGBError("Found a \(found.name) behind the receiver; drawing for it now.", retryable: true)
+    }
     private static let brightnessKey = "keychronBrightness"
 
     private let link: KeychronHID
@@ -182,17 +237,17 @@ final class KeychronKeyboard: KeyboardControl {
     // MARK: Key-by-key pictures
 
     private func picture(from rows: [[RGB]], full: UInt8) throws -> Picture {
-        guard rows.count == Self.ledAt.count, rows.allSatisfy({ $0.count == Self.ledAt[0].count }) else {
-            throw RGBError("A key-color frame for this keyboard must be \(Self.ledAt.count) rows of \(Self.ledAt[0].count) colors.")
+        guard rows.count == ledAt.count, rows.allSatisfy({ $0.count == ledAt[0].count }) else {
+            throw RGBError("A key-color frame for this keyboard must be \(ledAt.count) rows of \(ledAt[0].count) colors.")
         }
         if let ownAnimation {
             // Every key runs the animation at the brightness the user chose; the colors on record stay as they are.
             fraction = 1
-            let kept = sent?.colors ?? [[UInt8]](repeating: [0, 0, 0], count: Self.ledCount)
-            return Picture(colors: kept, regions: [UInt8](repeating: 0, count: Self.ledCount), level: full, dark: darkKeys, animation: ownAnimation)
+            let kept = sent?.colors ?? [[UInt8]](repeating: [0, 0, 0], count: ledCount)
+            return Picture(colors: kept, regions: [UInt8](repeating: 0, count: ledCount), level: full, dark: darkKeys, animation: ownAnimation)
         }
-        var colors = [RGB](repeating: .black, count: Self.ledCount)
-        for (row, leds) in Self.ledAt.enumerated() {
+        var colors = [RGB](repeating: .black, count: ledCount)
+        for (row, leds) in ledAt.enumerated() {
             for (column, led) in leds.enumerated() { if let led { colors[led] = rows[row][column] } }
         }
         let values = colors.map { Double(max($0.r, $0.g, $0.b)) / 255 }
@@ -200,11 +255,11 @@ final class KeychronKeyboard: KeyboardControl {
         let glowing = values.filter { $0 >= faintest }.sorted()
 
         // One brightness for the board, and which keys are lit at it.
-        var lit = [Bool](repeating: false, count: Self.ledCount)
+        var lit = [Bool](repeating: false, count: ledCount)
         var share: Double
         if darkKeys.only || glowing.isEmpty {
             share = darkKeys.glows ? 1 : 0   // nothing for the app to light; the keyboard's own glow needs its brightness
-        } else if glowing.count * 2 >= Self.ledCount {
+        } else if glowing.count * 2 >= ledCount {
             // A lit base: its level sets the brightness, and whatever plays over it shows by its color.
             share = glowing[glowing.count * 3 / 10]
             lit = values.map { $0 >= max(faintest, share * 0.2) }
@@ -215,7 +270,7 @@ final class KeychronKeyboard: KeyboardControl {
         }
 
         var out: [[UInt8]] = []
-        for index in 0..<Self.ledCount {
+        for index in 0..<ledCount {
             let before = sent?.colors[index] ?? [0, 0, 0]
             guard lit[index] else {
                 out.append(before)   // a dark key's color is not seen; leave it alone
@@ -262,14 +317,14 @@ final class KeychronKeyboard: KeyboardControl {
             list(region: 1, effect: wanted.dark.effect, hue: hsv[0], saturation: hsv[1], speed: speed)
         }
         // A key that is about to light up gets its color before it joins the lit region.
-        for start in stride(from: 0, to: Self.ledCount, by: 9) {
-            let end = min(start + 9, Self.ledCount)
+        for start in stride(from: 0, to: ledCount, by: 9) {
+            let end = min(start + 9, ledCount)
             if before == nil || (start..<end).contains(where: { before!.colors[$0] != wanted.colors[$0] }) {
                 requests.append([0xA8, 0x0A, UInt8(start), UInt8(end - start)] + wanted.colors[start..<end].flatMap { $0 })
             }
         }
-        for start in stride(from: 0, to: Self.ledCount, by: 28) {
-            let end = min(start + 28, Self.ledCount)
+        for start in stride(from: 0, to: ledCount, by: 28) {
+            let end = min(start + 28, ledCount)
             if before == nil || before!.regions[start..<end] != wanted.regions[start..<end] {
                 requests.append([0xA8, 0x0D, UInt8(start), UInt8(end - start)] + wanted.regions[start..<end])
             }
@@ -315,6 +370,7 @@ final class KeychronKeyboard: KeyboardControl {
 
     func showFrame(_ rows: [[RGB]]) async throws {
         await waitForMemoryWrite()
+        try await checkLights()
         let full = try await level()
         sent = nil
         try await send(try picture(from: rows, full: full), whole: true)
@@ -324,7 +380,10 @@ final class KeychronKeyboard: KeyboardControl {
         await waitForMemoryWrite()
         let full = try await level()
         let fresh = sent == nil || frameSession != link.session
-        if fresh { sent = nil }
+        if fresh {
+            sent = nil
+            try await checkLights()
+        }
         try await send(try picture(from: rows, full: full), whole: fresh)
         return rows
     }
@@ -359,12 +418,12 @@ final class KeychronKeyboard: KeyboardControl {
     func showNow(_ rows: [[RGB]]) {
         guard frameSession == link.session, sent != nil, let full = userLevel, let wanted = try? picture(from: rows, full: full) else { return }
         var requests: [[UInt8]] = []
-        for start in stride(from: 0, to: Self.ledCount, by: 9) {
-            let end = min(start + 9, Self.ledCount)
+        for start in stride(from: 0, to: ledCount, by: 9) {
+            let end = min(start + 9, ledCount)
             requests.append([0xA8, 0x0A, UInt8(start), UInt8(end - start)] + wanted.colors[start..<end].flatMap { $0 })
         }
-        for start in stride(from: 0, to: Self.ledCount, by: 28) {
-            let end = min(start + 28, Self.ledCount)
+        for start in stride(from: 0, to: ledCount, by: 28) {
+            let end = min(start + 28, ledCount)
             requests.append([0xA8, 0x0D, UInt8(start), UInt8(end - start)] + wanted.regions[start..<end])
         }
         requests.append([0x07, 0x03, 0x01, wanted.level])
@@ -439,7 +498,7 @@ final class UnreachableKeyboard: KeyboardControl {
         reason: "The Keychron is not connected. Plug in its cable or its 2.4 GHz receiver.")
 
     static func unsupported(_ model: String) -> UnreachableKeyboard {
-        UnreachableKeyboard(name: model, transport: "USB", reason: "RzerRGB does not know the lights of the \(model) yet. Of Keychron's keyboards it supports the Q1 Ultra 8K.")
+        UnreachableKeyboard(name: model, transport: "USB", reason: "RzerRGB does not know the lights of the \(model). Of Keychron's keyboards it supports the Ultra 8K series.")
     }
 
     private let reason: RGBError

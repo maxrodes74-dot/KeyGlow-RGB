@@ -12,8 +12,8 @@ import IOKit.hid
 /// remapping, macro, factory-reset and firmware-update commands, which this app has no business sending.
 final class KeychronHID: @unchecked Sendable {
     static let vendorID = 0x3434
-    /// The models whose lights this app knows: the Q1 Ultra 8K (ANSI) on its cable, and the Ultra-Link 8K receiver.
-    static let supportedProducts: Set<Int> = [0x1210, 0xD028]
+    /// The models whose lights this app knows (the Ultra 8K series, see `KeychronModel`), and the receiver they share.
+    static let supportedProducts: Set<Int> = Set(KeychronModel.byProductID.keys).union([KeychronModel.receiverID])
     static let reportLength = 32
     /// Over the cable the keyboard queues sixteen requests; more sent without waiting would be dropped.
     static let cableBurst = 12
@@ -32,6 +32,9 @@ final class KeychronHID: @unchecked Sendable {
     private var device: IOHIDDevice?
     private var buffer: UnsafeMutablePointer<UInt8>?
     private var productName = "Keychron keyboard"
+    private var foundProduct: Int?
+    /// The USB product id of the control interface `isPresent` last found.
+    var productID: Int? { queue.sync { foundProduct } }
     /// Counts connections, so a caller can tell the keyboard was unplugged and plugged back in.
     private var opened = 0
     /// Running totals since launch, for `rgb status`: requests sent, seconds spent waiting on them, and requests repeated.
@@ -43,9 +46,11 @@ final class KeychronHID: @unchecked Sendable {
         queue.sync {
             guard let (_, found) = scan() else {
                 close()
+                foundProduct = nil
                 return false
             }
             if let device, Self.registryID(device) != Self.registryID(found) { close() }
+            foundProduct = IOHIDDeviceGetProperty(found, kIOHIDProductIDKey as CFString) as? Int
             return true
         }
     }
@@ -90,7 +95,7 @@ final class KeychronHID: @unchecked Sendable {
         return (scanner, Array((IOHIDManagerCopyDevices(scanner) as? Set<IOHIDDevice>) ?? []))
     }
 
-    /// Other Keychron models answer on the same channel, but their lights sit elsewhere; they are left alone.
+    /// Keychron keyboards outside the Ultra 8K series answer on the same channel but run other firmware; they are left alone.
     /// (`defaults write local.rzerrgb keychronAnyModel -bool true` treats any of them as a Q1 Ultra 8K, for trying one out.)
     private static func isSupported(_ device: IOHIDDevice) -> Bool {
         UserDefaults.standard.bool(forKey: "keychronAnyModel")

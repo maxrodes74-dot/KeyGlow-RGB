@@ -301,8 +301,8 @@ struct PanelView: View {
             ChoiceBar(items: StudioSettings.Reaction.choices, selected: reaction, title: \.title, symbol: \.symbol) { model.setReaction($0) }
             if reaction != .none {
                 let soft = model.hasOwnEffects && look.isSoft
-                // The keyboard's soft glow has one color; its ring can run through the rainbow.
-                let oneColor = soft && reaction == .flash
+                // The keyboard's soft glow and cross have one color; its ring can run through the rainbow.
+                let oneColor = soft && reaction != .ripple
                 HStack(spacing: 8) {
                     ColorStrip(color: Binding(get: { look.reactionColor }, set: { color in model.updateLook { $0.reactionColor = color; $0.colorMode = .fixed } }),
                                width: Self.content - (oneColor ? 0 : 34), faded: look.colorMode != .fixed)
@@ -324,7 +324,7 @@ struct PanelView: View {
                     Toggle(isOn: Binding(get: { look.isSoft }, set: { on in
                         model.updateLook {
                             $0.soft = on
-                            if on, $0.reaction == .flash { $0.colorMode = .fixed }
+                            if on, $0.reaction != .ripple { $0.colorMode = .fixed }
                         }
                     })) {
                         Text("Soft fade").font(.system(size: 12))
@@ -338,7 +338,7 @@ struct PanelView: View {
                     if !soft {
                         slider("Size", Binding(get: { look.size }, set: { value in model.updateLook { $0.size = value } }))
                     }
-                    if !(soft && reaction == .ripple) {
+                    if !soft || reaction == .flash {
                         slider("Duration", Binding(get: { look.fade }, set: { value in model.updateLook { $0.fade = value } }))
                     }
                     if reaction != .flash {
@@ -799,6 +799,14 @@ func renderSnapshot(to path: String, script: String?) {
             model.noKeyboard = true
         case "appsettings":
             model.noKeyboard = true
+        case let name? where name.hasPrefix("model-"):
+            // Another Keychron's layout, e.g. model-1620, to see how its generated keys look.
+            if let id = Int(name.dropFirst(6), radix: 16), let other = KeychronModel.byProductID[id] {
+                KeyMap.use(other.layout, remember: false)
+                model.layoutName = other.layout.name
+                model.deviceName = other.name
+                model.keysStyle = .rainbow
+            }
         default:
             break
         }

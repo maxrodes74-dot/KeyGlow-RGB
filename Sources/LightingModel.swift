@@ -40,6 +40,7 @@ extension StudioSettings.Reaction {
         case .flash: return "Glow"
         case .ripple: return "Ripple"
         case .sweep: return "Sweep"
+        case .cross: return "Cross"
         }
     }
 
@@ -49,11 +50,12 @@ extension StudioSettings.Reaction {
         case .flash: return "sparkle"
         case .ripple: return "dot.radiowaves.left.and.right"
         case .sweep: return "arrow.left.and.right"
+        case .cross: return "plus"
         }
     }
 
     /// Order shown in the panel.
-    static let choices: [StudioSettings.Reaction] = [.none, .flash, .ripple, .sweep]
+    static let choices: [StudioSettings.Reaction] = [.none, .flash, .ripple, .sweep, .cross]
 }
 
 /// State behind the menu bar panel: one "look" (how the keys rest, what a press does).
@@ -95,7 +97,7 @@ final class LightingModel: ObservableObject {
     /// Only the Razer's switches have an adjustable actuation point.
     var hasActuation: Bool { layoutName == KeyLayout.reclusa.name }
     /// The Keychron runs animations and press effects of its own, in which each key fades by itself.
-    var hasOwnEffects: Bool { layoutName == KeyLayout.q1Ultra.name }
+    var hasOwnEffects: Bool { KeyLayout.named(layoutName)?.isKeychron ?? false }
     /// The choices for how the keys look, for the keyboard in use.
     var keysStyles: [KeysStyle] { KeysStyle.allCases.filter { $0 != .effects || hasOwnEffects } }
     /// "USB" or "Bluetooth" once known.
@@ -264,7 +266,8 @@ final class LightingModel: ObservableObject {
             if look.reaction == .flash {
                 dark.effect = KeychronKeyboard.PressEffect.softGlow
             } else {
-                dark.effect = look.colorMode == .fixed ? KeychronKeyboard.PressEffect.ring : KeychronKeyboard.PressEffect.rainbowRing
+                dark.effect = look.reaction == .cross ? KeychronKeyboard.PressEffect.cross
+                    : look.colorMode == .fixed ? KeychronKeyboard.PressEffect.ring : KeychronKeyboard.PressEffect.rainbowRing
                 // The ring moves (speed + 1) / 256 of the keyboard's units a millisecond; a key is about 15 units wide.
                 dark.speed = UInt8(min(max((4 + look.speed * 22) * 3.8 - 1, 8), 255))
             }
@@ -370,7 +373,7 @@ final class LightingModel: ObservableObject {
         brightness = value
         submit(.brightness)
         // A keyboard that keeps the picture in its memory keeps the brightness with it.
-        if drawing, !previewOnly, layoutName == KeyLayout.q1Ultra.name { scheduleSave() }
+        if drawing, !previewOnly, hasOwnEffects { scheduleSave() }
     }
 
     func setSleepMinutes(_ value: Int) {
@@ -404,7 +407,7 @@ final class LightingModel: ObservableObject {
     /// work here while the menu bar app is running, because macOS delivers the keyboard's
     /// Bluetooth replies to only one running copy of the app.
     func runCommand(_ arguments: [String]) async -> (out: String, err: String, code: Int32) {
-        if let first = arguments.first, ["ripple", "flash", "sweep", "base"].contains(first) {
+        if let first = arguments.first, ["ripple", "flash", "sweep", "cross", "base"].contains(first) {
             return await lookCommand(first, Array(arguments.dropFirst()))
         }
         if arguments.first == "status" {

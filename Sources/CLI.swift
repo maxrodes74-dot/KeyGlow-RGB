@@ -16,8 +16,8 @@ The look: layered lighting drawn by the menu bar app, which must be running (USB
   rgb base breathe <low%> <high%> | steady     make the base swell between two brightness levels, or hold still
   rgb base <effect> [speed 0-100]              one of the Keychron's own animations:
                                     wave, rise, cycle, chevron, rings, twinrings, pinwheel, spiral, beacon, spin, swirl, confetti, sparkle, heatmap, rain
-  rgb ripple|flash|sweep [color|random|none]   what a key press does (flash is the panel's Glow); add demo to play a few
-  rgb ripple|flash ... soft|sharp   soft: the Keychron's own glow or ring, each key fading by itself (needs rgb base off)
+  rgb ripple|flash|sweep|cross [color|random|none]   what a key press does (flash is the panel's Glow); add demo to play a few
+  rgb ripple|flash|cross ... soft|sharp   soft: the Keychron's own effect, each key fading by itself (needs rgb base off)
   rgb paint <color> <keys...>       color individual keys for the painted base   rgb paint red wasd
                                     keys: w, esc, space, enter, left…  groups: all, letters, numbers, wasd, arrows, mods, nav
   rgb status                        what the menu bar app is doing: drawing, key presses heard, frames sent
@@ -117,7 +117,7 @@ func runCLI(
             let keys = try KeyMap.resolve(Array(rest.dropFirst()))
             guard !keys.isEmpty else { throw RGBError("Which keys? For example: rgb paint red wasd, or rgb paint blue all") }
             paint = (color, keys)
-        case "ripple", "flash", "sweep", "base", "status":
+        case "ripple", "flash", "sweep", "cross", "base", "status":
             // Reaches here only when the menu bar app is not running; it handles these commands itself.
             throw RGBError("The look is drawn by the menu bar app, which is not running. Open RzerRGB.app, then run this again.")
         case "info", "battery", "raw", "scan", "kc": break

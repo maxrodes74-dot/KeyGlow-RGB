@@ -9,7 +9,7 @@ struct StudioSettings: Codable, Equatable {
     }
 
     enum Reaction: String, Codable, CaseIterable {
-        case none, ripple, flash, sweep
+        case none, ripple, flash, sweep, cross
     }
 
     /// Where each press gets its color from.
@@ -102,8 +102,8 @@ struct StudioSettings: Codable, Equatable {
     var animationSpeed: Double { ownSpeed ?? 0.5 }
     /// A press does something the app or the keyboard shows. The keyboard's own animations take no press effect.
     var reactsToPresses: Bool { reaction != .none && base != .animation }
-    /// True when the look allows the keyboard's own press effect: dark keys, and a glow or a ripple.
-    var canBeSoft: Bool { base == .off && (reaction == .flash || reaction == .ripple) }
+    /// True when the look allows the keyboard's own press effect: dark keys, and a glow, a ripple or a cross.
+    var canBeSoft: Bool { base == .off && (reaction == .flash || reaction == .ripple || reaction == .cross) }
     /// True when the press effect is the keyboard's own. Only on a keyboard that has one.
     var isSoft: Bool { canBeSoft && (soft ?? false) }
 
@@ -427,7 +427,8 @@ final class StudioEngine {
     }
 
     /// How strongly one event lights a key at `distance` (dx, dy in key widths), 0...1.
-    private func weight(of event: Event, dx: Double, dy: Double, now: TimeInterval) -> Double {
+    /// `half` is half the width of the key being lit.
+    private func weight(of event: Event, dx: Double, dy: Double, half: Double, now: TimeInterval) -> Double {
         let age = now - event.start
         let fade = max(0, 1 - age / lifetime)
         let thickness = ringThickness
@@ -442,6 +443,17 @@ final class StudioEngine {
             shape = exp(-(dx * dx + dy * dy) / (2 * glowRadius * glowRadius))
         case .sweep:       // two vertical bars racing left and right
             let offset = abs(dx) - travelSpeed * age
+            shape = exp(-(offset * offset) / (2 * thickness * thickness))
+        case .cross:       // four arms running out along the pressed key's row and column
+            let along: Double
+            if abs(dy) < 0.5 {
+                along = abs(dx)
+            } else if abs(dx) <= half + event.spare + 0.1 {   // rows are staggered: any key over or under the pressed one
+                along = abs(dy)
+            } else {
+                return 0
+            }
+            let offset = along - travelSpeed * age
             shape = exp(-(offset * offset) / (2 * thickness * thickness))
         }
         return shape * fade * fade * settings.strength
@@ -459,7 +471,7 @@ final class StudioEngine {
             var total = 0.0
             var red = 0.0, green = 0.0, blue = 0.0
             for event in events {
-                let w = weight(of: event, dx: x - event.x, dy: y - event.y, now: now)
+                let w = weight(of: event, dx: x - event.x, dy: y - event.y, half: key.width / 2, now: now)
                 guard w > 0.002 else { continue }
                 total += w
                 red += w * Double(event.color.r)

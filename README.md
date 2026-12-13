@@ -9,7 +9,7 @@ Pick how the keys look and what a key press does; the app draws it on the keyboa
 
 - **Keys:** solid, breathing, rainbow, painted key by key, or off
 - **Effects:** on a Keychron, fifteen animations the keyboard runs by itself (pinwheel, spiral, typing heatmap, rain and more)
-- **When pressed:** glow, ripple or sweep, in one color or a new one each press
+- **When pressed:** glow, ripple, sweep or cross, in one color or a new one each press
 - Brightness, the idle timer, and the keyboard's battery level
 - A command-line tool, `rgb`, for scripts and shortcuts
 - No account, no background service, nothing sent anywhere
@@ -19,10 +19,21 @@ Pick how the keys look and what a key press does; the app draws it on the keyboa
 | Keyboard | Cable | 2.4 GHz receiver | Bluetooth |
 | --- | --- | --- | --- |
 | Keychron Q1 Ultra 8K (ANSI, stock firmware) | yes | yes | no control: the keyboard shows the look stored in it |
+| The rest of Keychron's Ultra 8K series (stock firmware), **untested** | expected | expected | no control |
 | Razer Reclusa Mini 65% | yes | – | yes, at about 8 pictures a second |
 
-Other keyboards are left alone: a Keychron model the app does not know gets no commands at all.
-See [Adding a keyboard](#adding-a-keyboard).
+**The Ultra 8K series.** Every keyboard in it runs the same firmware and takes the same commands as
+the Q1 Ultra 8K, so the app knows them all: the J2, J9, K1, K2, K3, K4, K5, K8, K10, Q1, Q3, Q5, Q6,
+Q13, V0, V1, V2, V3, V5, V6, V10 and Z2-70 Ultra 8K, in the ANSI, ISO and JIS versions the firmware has.
+Where their keys and lights sit is read out of Keychron's firmware source, not measured on a keyboard.
+Only the Q1 Ultra 8K (ANSI) has been used with the app. Before it draws on any of them it asks the
+keyboard how many lights it has, and stops if that is not the number it expects.
+If you have one, please open an issue saying how it went: the model, and whether the right keys light up.
+The keys in the panel's picture are placed from the firmware's light positions, so wide keys can
+look a little off; the lighting itself goes by the firmware's own table.
+
+Other keyboards are left alone: a Keychron outside this series (the QMK-based K Pro, Q Max and so on)
+gets no commands at all. See [Adding a keyboard](#adding-a-keyboard).
 
 ## Install
 
@@ -70,7 +81,7 @@ ln -s /Applications/RzerRGB.app/Contents/Resources/rgb /usr/local/bin/rgb
 
 rgb base '#00b7ff'        # keys at rest: a color, rainbow, painted or off
 rgb base pinwheel 60      # a Keychron's own animation and its speed; rgb help lists them
-rgb ripple red            # a key press: ripple, flash or sweep; a color, random or none
+rgb ripple red            # a key press: ripple, flash, sweep or cross; a color, random or none
 rgb flash teal soft       # with the keys off: the Keychron's own glow, each key fading by itself
 rgb paint red wasd        # color single keys
 rgb brightness 60
@@ -115,9 +126,14 @@ A keyboard is three things in `Sources/`:
 2. a `KeyboardControl` that turns "show this picture" into requests (`KeychronKeyboard.swift`, `Keyboards.swift`),
 3. a `KeyLayout`: where each key sits, for the panel and the effects (`PerKey.swift`).
 
-For another Keychron on the same firmware (the Ultra 8K series), the commands are the same and only
-the layout and the list of lights differ. Add its USB product id to `KeychronHID.supportedProducts`
-once those are right.
+The Keychron Ultra 8K models are not written by hand: `tools/make-keychron-models.py` reads each
+model's lights, key matrix and key map from Keychron's firmware source and writes
+`Sources/KeychronModels.swift`. When Keychron adds a model to that source, run it again:
+
+```bash
+git clone --depth 1 -b rtl8762g https://github.com/Keychron/zmk
+tools/make-keychron-models.py zmk/app/boards/shields > Sources/KeychronModels.swift
+```
 
 ## Uninstall
 

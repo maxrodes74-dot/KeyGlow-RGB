@@ -81,7 +81,15 @@ final class KeyboardConnection {
     /// Also switches the key layout to the keyboard it finds.
     var current: KeyboardControl {
         if keychron.isPresent {
-            KeyMap.use(.q1Ultra)
+            // The cable says which model it is. The receiver does not: the model last seen on a cable is
+            // assumed, and the keyboard's own count of lights corrects that before anything is drawn.
+            if let id = keychron.productID, let model = KeychronModel.byProductID[id] {
+                keychronKeyboard.use(model)
+                KeychronModel.remembered = model
+            } else if let model = KeychronModel.remembered {
+                keychronKeyboard.use(model)
+            }
+            KeyMap.use(keychronKeyboard.model.layout)
             return keychronKeyboard
         }
         if usb.isPresent {
@@ -89,13 +97,13 @@ final class KeyboardConnection {
             return wired
         }
         if KeychronHID.isOnBluetooth {
-            KeyMap.use(.q1Ultra)
+            if !KeyMap.layout.isKeychron { KeyMap.use((KeychronModel.remembered ?? .q1Ultra).layout) }
             return UnreachableKeyboard.onBluetooth
         }
         if let model = KeychronHID.unsupportedModel {
             return UnreachableKeyboard.unsupported(model)
         }
-        if UserDefaults.standard.bool(forKey: Self.seenKey), KeyMap.layout.name == KeyLayout.q1Ultra.name {
+        if UserDefaults.standard.bool(forKey: Self.seenKey), KeyMap.layout.isKeychron {
             // The keyboard this Mac last used is a Keychron and it is gone; a Razer is not what is missing.
             return UnreachableKeyboard.unplugged
         }

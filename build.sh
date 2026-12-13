@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "${0:A:h}"
 
-VERSION=${VERSION:-1.1.0}
+VERSION=${VERSION:-1.2.0}
 BUNDLE_ID=local.rzerrgb
 APP=build/RzerRGB.app
 

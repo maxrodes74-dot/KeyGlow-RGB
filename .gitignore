@@ -1,0 +1,9 @@
+# Build output
+build/
+/RzerRGB.app/
+
+# One owner's keyboard snapshots and settings, not part of the tool
+recovery/
+
+.DS_Store
+.claude/

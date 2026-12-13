@@ -1,0 +1,46 @@
+#!/bin/zsh
+# Command-line front end for RzerRGB.app. Run `./rgb help` for the commands.
+#
+# macOS only grants Bluetooth to the app bundle, and only delivers the keyboard's replies to
+# one running copy of it. So: if the menu bar app is running, hand the command to it;
+# otherwise start the app just for this one command.
+here="${0:A:h}"
+# This script ships inside the app (RzerRGB.app/Contents/Resources/rgb) and also sits in the source folder.
+if [[ "$here" == *.app/Contents/Resources ]]; then
+  app="${here:h:h}"
+else
+  app=""
+  for candidate in "$here/build/RzerRGB.app" /Applications/RzerRGB.app "$HOME/Applications/RzerRGB.app"; do
+    [[ -d "$candidate" ]] && { app="$candidate"; break }
+  done
+  if [[ -z "$app" ]]; then
+    "$here/build.sh" >&2 || exit 1
+    app="$here/build/RzerRGB.app"
+  fi
+fi
+[[ $# -eq 0 ]] && set -- help   # with no arguments the app itself would open its menu bar panel
+
+jobs_dir="$HOME/Library/Application Support/RzerRGB/jobs"
+if pgrep -qf 'RzerRGB\.app/Contents/MacOS/RzerRGB$' && [[ -d "$jobs_dir" ]]; then
+  id=$(uuidgen)
+  mkdir "$jobs_dir/.$id" || exit 1
+  trap 'rm -rf "$jobs_dir/.$id" "$jobs_dir/$id"' EXIT
+  print -rl -- "$@" > "$jobs_dir/.$id/args"
+  mv "$jobs_dir/.$id" "$jobs_dir/$id"
+  dir="$jobs_dir/$id"
+  for _ in {1..600}; do [[ -e "$dir/code" ]] && break; sleep 0.1; done
+  if [[ ! -e "$dir/code" ]]; then
+    print -u2 "rgb: the RzerRGB menu bar app did not respond. Quit it from its panel and try again."
+    exit 1
+  fi
+else
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  open -W -n --stdout "$dir/out" --stderr "$dir/err" "$app" --args --exit-file "$dir/code" "$@" 2>/dev/null
+  # `open -W` can return early when the app finishes very fast; wait for its exit code.
+  for _ in {1..150}; do [[ -e "$dir/code" ]] && break; sleep 0.1; done
+fi
+
+[[ -s "$dir/out" ]] && cat "$dir/out"
+[[ -s "$dir/err" ]] && cat "$dir/err" >&2
+exit "$(cat "$dir/code" 2>/dev/null || echo 1)"

@@ -31,7 +31,7 @@ You need a Mac on macOS 13 or later.
 **From source** (recommended: an app built on your own Mac opens without a warning)
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/RzerRGB.git
+git clone https://github.com/maxrodes74-dot/RzerRGB.git
 cd RzerRGB
 ./install.sh
 ```

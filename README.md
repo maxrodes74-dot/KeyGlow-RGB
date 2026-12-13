@@ -2,44 +2,73 @@
 
 # RzerRGB
 
-Keyboard lighting from the Mac menu bar, without the vendor's software.
-Pick how the keys look and what a key press does; the app draws it on the keyboard, key by key.
+**Control your keyboard's lights from the Mac menu bar, without the vendor's software.**
 
-<p align="center"><img src="docs/panel.png" width="372" alt="The RzerRGB panel: a live picture of the keyboard, brightness, a row of looks, and a row of key press effects"></p>
+RzerRGB is a small Mac app for Keychron Ultra 8K keyboards and the Razer Reclusa. It sits in the menu
+bar. Click its icon, pick how the keys should look and what should happen when you press one, and the
+keyboard changes straight away. There is no account, nothing runs in the background besides the app
+itself, and nothing is sent anywhere.
 
-- **Keys:** solid, breathing, rainbow, painted key by key, or off
-- **Effects:** on a Keychron, fifteen animations the keyboard runs by itself (pinwheel, spiral, typing heatmap, rain and more)
-- **When pressed:** glow, ripple, sweep or cross, in one color or a new one each press
-- Brightness, the idle timer, and the keyboard's battery level
-- A command-line tool, `rgb`, for scripts and shortcuts
-- No account, no background service, nothing sent anywhere
+<p align="center"><img src="docs/panel.png" width="372" alt="The RzerRGB panel: a live picture of the keyboard in rainbow colors, a brightness slider, a row of looks for the keys, and a row of key press effects"></p>
 
-## Supported keyboards
+## What you can do
 
-| Keyboard | Cable | 2.4 GHz receiver | Bluetooth |
-| --- | --- | --- | --- |
-| Keychron Q1 Ultra 8K (ANSI, stock firmware) | yes | yes | no control: the keyboard shows the look stored in it |
-| The rest of Keychron's Ultra 8K series (stock firmware), **untested** | expected | expected | no control |
-| Razer Reclusa Mini 65% | yes | – | yes, at about 8 pictures a second |
+- **Choose how the keys look:** one color, a slow breathing pulse, a rainbow, your own color for each key, or off.
+- **Run an animation:** on a Keychron, fifteen effects the keyboard plays by itself, such as a pinwheel, a spiral, rain, or a heatmap of where you type.
+- **Light up key presses:** a glow, a ripple, a sweep or a cross from every key you press, in one color or a new one each time.
+- **See the battery level** in the panel and next to the menu bar icon.
+- **Set the brightness** and how long the keyboard waits before its lights go out.
+- **Script it** with a command-line tool, `rgb`.
 
-**The Ultra 8K series.** Every keyboard in it runs the same firmware and takes the same commands as
-the Q1 Ultra 8K, so the app knows them all: the J2, J9, K1, K2, K3, K4, K5, K8, K10, Q1, Q3, Q5, Q6,
-Q13, V0, V1, V2, V3, V5, V6, V10 and Z2-70 Ultra 8K, in the ANSI, ISO and JIS versions the firmware has.
-Where their keys and lights sit is read out of Keychron's firmware source, not measured on a keyboard.
-Only the Q1 Ultra 8K (ANSI) has been used with the app. Before it draws on any of them it asks the
-keyboard how many lights it has, and stops if that is not the number it expects.
-If you have one, please open an issue saying how it went: the model, and whether the right keys light up.
-The keys in the panel's picture are placed from the firmware's light positions, so wide keys can
-look a little off; the lighting itself goes by the firmware's own table.
+## Will it work with my keyboard?
 
-Other keyboards are left alone: a Keychron outside this series (the QMK-based K Pro, Q Max and so on)
-gets no commands at all. See [Adding a keyboard](#adding-a-keyboard).
+| Keyboard | How it connects | Status |
+| --- | --- | --- |
+| Keychron Q1 Ultra 8K (ANSI) | Cable or 2.4 GHz receiver | Works. This is the keyboard the app is developed on. |
+| Other Keychron Ultra 8K keyboards | Cable or 2.4 GHz receiver | Should work, but **nobody has tried yet**. See below. |
+| Razer Reclusa Mini 65% | Cable or Bluetooth | Works. Over Bluetooth the lighting updates about 8 times a second. |
+| Anything else | | Not supported. The app sends it nothing. |
 
-## Install
+Your keyboard needs its original (stock) firmware.
 
-You need a Mac on macOS 13 or later.
+**Other Keychron Ultra 8K keyboards.** The app knows the J2, J9, K1, K2, K3, K4, K5, K8, K10, Q1, Q3,
+Q5, Q6, Q13, V0, V1, V2, V3, V5, V6, V10 and Z2-70 Ultra 8K, in their ANSI, ISO and JIS versions.
+They all run the same firmware as the Q1 Ultra 8K and take the same commands. Where their keys and
+lights sit was read out of Keychron's published firmware source, not measured on a real keyboard,
+and only the Q1 Ultra 8K (ANSI) has actually been used with the app.
 
-**From source** (recommended: an app built on your own Mac opens without a warning)
+Two things keep that safe and honest:
+
+- Before the app draws on a keyboard it asks the keyboard how many lights it has, and stops if the
+  number is not the one it expects.
+- The little keyboard in the panel is drawn from the firmware's light positions, so on these models
+  a wide key can look slightly out of place. The lighting itself does not depend on that picture.
+
+If you have one of these keyboards, please [open an issue](https://github.com/maxrodes74-dot/RzerRGB/issues)
+and say how it went: which model, and whether the right keys light up.
+
+**Keychron keyboards on Bluetooth.** Keychron's firmware accepts lighting commands over the cable and
+the 2.4 GHz receiver only. On Bluetooth the keyboard keeps showing the last look you chose, but the
+app cannot change it until you plug in the cable or the receiver.
+
+**Keychron keyboards outside the Ultra 8K series** (K Pro, Q Max and other QMK-based models) use
+different firmware and are not supported.
+
+## Get it
+
+You need a Mac on macOS 13 or later. Apple silicon and Intel both work.
+
+### Download
+
+1. Download `RzerRGB-x.y.z.zip` from the [latest release](https://github.com/maxrodes74-dot/RzerRGB/releases/latest).
+2. Unzip it and drag `RzerRGB.app` to your Applications folder.
+3. Open it. The app is not notarized by Apple, so the first time macOS refuses to open it.
+   Go to **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
+4. Look for the keyboard icon in the menu bar. The panel opens by itself the first time.
+
+### Or build it yourself
+
+An app built on your own Mac opens without that warning.
 
 ```bash
 git clone https://github.com/maxrodes74-dot/RzerRGB.git
@@ -50,17 +79,52 @@ cd RzerRGB
 This builds the app, puts it in `/Applications` and opens it. It needs Apple's command line tools;
 if they are missing, `xcode-select --install` installs them.
 
-**From a release:** download `RzerRGB-x.y.z.zip`, unzip it and drag `RzerRGB.app` to Applications.
-The app is not notarized by Apple, so the first time macOS refuses to open it:
-go to System Settings > Privacy & Security, scroll down, and choose **Open Anyway**.
-
-Then look for the keyboard icon in the menu bar. The panel opens by itself the first time.
-
-### What macOS will ask
+### What macOS will ask you
 
 - **Input Monitoring**, when you choose a key press effect. The app has to know that a key went down
-  to light it. It never looks at which text you type, and stores or sends nothing.
+  in order to light it. It never looks at what you type, and it stores and sends nothing.
 - **Bluetooth**, to read the battery level and to reach a Razer keyboard on Bluetooth.
+
+## Using it
+
+Click the keyboard icon in the menu bar. The picture at the top shows what your keys are showing
+right now, and everything you change applies at once.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/effects.png" width="372" alt="The panel with Effects chosen: a menu showing Pinwheel, a speed slider, and the keys in a rainbow pinwheel">
+
+**Effects.** Animations the keyboard plays by itself. Pick one from the menu and set its speed.
+The keyboard keeps playing it with the app closed. Keychron only.
+</td>
+<td width="50%" valign="top">
+<img src="docs/press.png" width="372" alt="The panel with a solid blue look and Ripple chosen, with sliders for size, duration and speed">
+
+**When pressed.** What a key press does. The slider button on the right opens size, duration and
+speed. The dice gives every press a new color.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/paint.png" width="372" alt="The panel with Paint chosen: white keys with W, A, S and D painted red">
+
+**Paint.** Pick a color, then click or drag across the keys in the picture to color them one by one.
+</td>
+<td width="50%" valign="top">
+<img src="docs/settings.png" width="372" alt="The settings: sleep when idle, open at login, battery in menu bar, and a Quit button">
+
+**Settings.** The gear at the top right: when the lights go out, whether the app opens at login,
+whether the battery level shows in the menu bar, and Quit.
+</td>
+</tr>
+</table>
+
+**Soft fade.** With the keys set to Off, Glow, Ripple and Cross have a **Soft fade** checkbox.
+A Keychron can only fade keys one by one in its own built-in effects, so:
+
+- with Soft fade off, the app draws the effect as an evenly lit patch, and you choose its size;
+- with Soft fade on, the keyboard plays its own version, where every key fades by itself, at the one size it has.
 
 ## Battery
 
@@ -74,7 +138,20 @@ To have both the level and full lighting control, plug in the cable and slide th
 to BT: the cable carries the lighting, Bluetooth carries the battery level. With the switch elsewhere,
 the panel shows a charging bolt on the cable and no number.
 
+## If something is not right
+
+| What you see | What to do |
+| --- | --- |
+| macOS says the app cannot be opened | System Settings > Privacy & Security, scroll down, **Open Anyway**. Or build it yourself. |
+| Keys do not light up when pressed | Allow RzerRGB under System Settings > Privacy & Security > **Input Monitoring**, then open the panel again. |
+| "The Keychron is not connected" | Plug in its cable or its 2.4 GHz receiver. Bluetooth alone cannot carry lighting commands. |
+| No battery number on a Keychron | The level only arrives over Bluetooth. See [Battery](#battery). |
+| The app says it does not know your Keychron | It is outside the Ultra 8K series, which runs different firmware. |
+| A wrong key lights up, or the count of lights is refused | Please [open an issue](https://github.com/maxrodes74-dot/RzerRGB/issues) with your keyboard's exact model. |
+
 ## The `rgb` command
+
+For scripts and shortcuts. While the menu bar app is running, `rgb` hands its commands to it.
 
 ```bash
 ln -s /Applications/RzerRGB.app/Contents/Resources/rgb /usr/local/bin/rgb
@@ -90,9 +167,9 @@ rgb info
 rgb help
 ```
 
-While the menu bar app runs, `rgb` hands its commands to it.
+## For developers
 
-## How it works
+### How it works
 
 Both keyboards take lighting commands over a vendor channel of their own, and the app speaks it directly.
 
@@ -101,13 +178,12 @@ Both keyboards take lighting commands over a vendor channel of their own, and th
   lighting and idle-timer requests and nothing else; `Sources/KeychronHID.swift` refuses the rest
   (key remapping, macros, factory reset, firmware update).
   The firmware gives every key its own hue but one shared brightness, so the app cannot fade one
-  key next to another. A glow or ripple it draws on dark keys is therefore an evenly lit patch whose
-  size you set. Tick **Soft fade** to use the keyboard's own glow or ring instead: each key fades by
-  itself, at the one size the firmware has. The **Effects** animations are the keyboard's own too.
+  key next to another. That is why a glow it draws on dark keys is an evenly lit patch, and why
+  Soft fade and the Effects use the keyboard's own effects instead.
   The resting look is stored in the keyboard, so it stays with the app closed or on Bluetooth.
 - **Razer:** the 90-byte feature reports of Razer's USB keyboards, and Razer's vendor service over Bluetooth.
 
-## Build
+### Build
 
 ```bash
 ./build.sh          # build/RzerRGB.app, for Apple silicon and Intel
@@ -118,7 +194,7 @@ build/RzerRGB.app/Contents/MacOS/RzerRGB --demo    # the app with a made-up keyb
 There is no Xcode project: `build.sh` compiles `Sources/*.swift` with `swiftc`.
 The icon is drawn by `tools/make-icon.swift`.
 
-## Adding a keyboard
+### Adding a keyboard
 
 A keyboard is three things in `Sources/`:
 

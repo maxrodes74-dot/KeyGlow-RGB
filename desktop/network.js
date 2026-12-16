@@ -17,7 +17,7 @@ const configDir = process.env.KEYGLOW_CONFIG || path.join(
     process.platform === 'darwin' ? path.join(os.homedir(),'Library','Application Support') :
       process.env.XDG_CONFIG_HOME || path.join(os.homedir(),'.config'), 'KeyGlow RGB');
 const configFile = path.join(configDir,'peers.json');
-const port = 48731;
+const port = Number(process.env.KEYGLOW_PORT || 48731);
 const valid = ip => net.isIPv4(ip) && ip.split('.')[0] === '100' && +ip.split('.')[1]>=64 && +ip.split('.')[1]<128;
 async function status() {
   const {stdout} = await promisify(execFile)(cli,['status','--json'],{timeout:4000,windowsHide:true,maxBuffer:8e6});
@@ -58,7 +58,7 @@ async function verify(ip,peer) {
   } catch {return false}
 }
 async function relay(peer,cmd,self) {
-  if (!self?.ip || !await verify(peer?.ip,peer)) throw Error('This computer is no longer paired.');
+  if (!self?.ip || !await module.exports.verify(peer?.ip,peer)) throw Error('This computer is no longer paired.');
   const url = 'http://'+peer.ip+':'+port;
   let res;
   try {

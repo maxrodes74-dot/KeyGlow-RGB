@@ -13,7 +13,7 @@ function devices() {
 // Only this module constructs reports. No endpoint accepts raw HID bytes.
 function permitted([a,b,c]) {
   if (a === 0xa8) return [2,5,6,7,8,9,10,12,13,14,15].includes(b);
-  if (a === 0xa7) return b === 11 || b === 12;
+  if (a === 0xa7) return [5,6,11,12,13,14].includes(b);
   return b === 3 && (a === 9 || ([7,8].includes(a) && [1,2,3,4].includes(c)));
 }
 function request(handle, bytes) {
@@ -53,7 +53,7 @@ function open() {
   if (found.length > 1) fail('Unplug the extra Keychron receiver or cable to select one keyboard.');
   const device = found[0];
   let handle;
-  try { handle = new HID.HID(device.path); } catch {
+  try { handle = process.platform==='darwin' ? new HID.HID(device.path,{nonExclusive:true}) : new HID.HID(device.path); } catch {
     fail(process.platform==='linux' ? 'No USB access. Check the Keychron hidraw permissions.' :
       'Cannot open the Keychron. Close any other keyboard editor and retry.');
   }
@@ -146,14 +146,16 @@ function change(board,cmd) {
       break;
   }
 }
-// For local hardware round-trip testing only. Never exposed on the network.
+// A full lighting state, read locally or validated by profiles.check before applying.
 function restore(board,s) {
   if (s.pid!==board.model.pid) fail('Keyboard changed.');
   const {ask}=board;
   setPicture(board,s);
   ask(7,3,2,s.mode || 1);
-  ask(7,3,4,...s.color);
-  ask(7,3,3,s.speed);
+  if(s.mode!==24){
+    ask(7,3,4,...s.color);
+    ask(7,3,3,s.speed);
+  }
   if (ask(8,3,1)[0]!==s.level) {
     for(const delta of [1,2,0,3,-1]) {
       ask(7,3,1, Math.min(255,Math.max(0,s.level+delta)));
@@ -162,4 +164,34 @@ function restore(board,s) {
   }
   if (!s.mode) ask(7,3,2,0);
 }
-module.exports = {devices, open, read, change, restore, validate, permitted, identify};
+// Kept outside change(): only the host's local settings panel may use this path.
+function tuning(b,cmd) {
+  const {ask,model}=b;
+  if(model.pid!==cmd.pid || model.pid!==0x1210)fail('These settings require a local Q1 Ultra 8K ANSI.');
+  function get(){
+    const rate=ask(0xa7,13), delay=ask(0xa7,5);
+    const ok=i=>rate[i]===64 && rate[i+1]===31 && rate[i+2]===127 && rate[i+3]<=6 && rate[i+4]===0;
+    if(!ok(0) || !ok(5) || delay[0]!==1)fail('This firmware reports a different settings format.');
+    return {usb:rate[3],radio:rate[8],press:delay[1],release:delay[2],...timers(ask)};
+  }
+  const before=get();
+  if(cmd.action==='inspect')return before;
+  const {usb,radio,press,release,sleep}=cmd;
+  const valid=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
+  const group=cmd.action;
+  if(group==='rates' && valid(usb,0,6) && valid(radio,0,6)){
+    if(usb===before.usb && radio===before.radio)return before;
+    ask(0xa7,14,usb,radio,6);
+  } else if(group==='delay' && valid(press,0,50) && valid(release,1,50)) {
+    if(press===before.press && release===before.release)return before;
+    ask(0xa7,6,press,release);
+  } else if(group==='sleep' && valid(sleep,Math.max(60,before.idle),43200)){
+    if(sleep===before.sleep)return before;
+    ask(0xa7,12,...u16(before.idle),...u16(sleep));
+  } else fail('Check the selected values. Deep sleep must follow lights out.');
+  const result=get();
+  const fields={rates:['usb','radio'],delay:['press','release'],sleep:['sleep']}[group];
+  if(fields.some(k=>result[k]!==cmd[k]))fail('The keyboard did not confirm these settings.');
+  return result;
+}
+module.exports = {devices, open, read, change, restore, validate, permitted, identify, tuning};

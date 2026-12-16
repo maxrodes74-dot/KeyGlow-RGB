@@ -6,7 +6,9 @@ Control a Keychron Ultra 8K keyboard on **Windows, macOS or Linux**. Use a cable
 
 The [shared panel](desktop/README.md) reads the current colors and brightness from the keyboard. Choose a solid color, breathing, a rainbow, individual key colors, any of the 15 animations, or a built-in press effect. Try changes live, then choose **Save to keyboard** to keep them. You can also change the idle timer.
 
-The shared panel uses the same keyboard layouts and animation catalog as the original Mac app. It uses the keyboard’s own press effects and never reads keystrokes. The original Mac app below remains available for Razer controls, battery reporting over Bluetooth and custom effects layered over the background, including Sweep. Run only one controller at a time on the computer holding the receiver.
+Use **Profiles** to try presets, name your own looks, export them and set a daily schedule. **Zones** lets two groups of keys run different effects. The arrows above the keyboard undo and redo lighting edits. **Keyboard tools** includes a key test plus local Q1 Ultra 8K ANSI controls for USB and receiver polling rates, switch debounce and deep sleep.
+
+The shared panel uses the same keyboard layouts and animation catalog as the original Mac app. Press effects run on the keyboard. The key tester responds only while its dialog has focus and clears its highlights when closed. The original Mac app below remains available for Razer controls, battery reporting over Bluetooth and custom effects layered over the background, including Sweep. Run only one controller at a time on the computer holding the receiver.
 
 **Hardware checks** cover the Q1 Ultra 8K ANSI with the Ultra-Link receiver on Windows and the original Mac app. Other Ultra 8K models have generated layouts. Automated checks on hosted machines are separate from tests with a physical keyboard.
 

@@ -5,21 +5,33 @@ const {setTimeout:delay}=require('node:timers/promises');
 const {effects}=require('./models');
 const board=require('./keyboard');
 const network=require('./network');
+const profiles=require('./profiles');
 const {port}=network;
 const loopback='127.0.0.1';
 const localURL='http://'+loopback+':'+port;
 const files = new Map([
   ['/', ['public/index.html','text/html']], ['/app.js',['public/app.js','text/javascript']],
+  ['/studio.js',['public/studio.js','text/javascript']],
   ['/style.css',['public/style.css','text/css']], ['/icon.png',['../docs/icon.png','image/png']]
 ]);
 let group={}, sharing='', busyUntil=0, listener, updating=false;
+let revision=Date.now();
 
 async function operate(cmd) {
   if (!cmd || typeof cmd.action!=='string') throw Error('Choose a setting.');
-  if (cmd.action==='detect') return {detected:board.devices().length===1};
+  if (cmd.action==='detect') return {detected:board.devices().length===1,revision};
+  if (cmd.action!=='read' && cmd.revision!==undefined && cmd.revision!==revision)
+    throw Error('Another panel changed the keyboard. Refresh to see the latest settings.');
   if (cmd.action!=='read' && Date.now()<busyUntil) throw Error('Saving the lighting. Please wait a second.');
   const b=board.open();
   try {
+    const library=profiles.metadata(b.model.pid);
+    const before=board.read(b);
+    const result=state=>({state,model:b.model,...profiles.info(library),
+      revision:cmd.action==='read'?revision:++revision,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+    if(cmd.action==='read')return result(before);
+    if(['store','import','load','remove','undo','redo','scene','schedule'].includes(cmd.action))
+      return result(profiles.run(b,cmd,library,before));
     if (cmd.action!=='read') board.change(b,cmd);
     if (cmd.action==='save') busyUntil=Date.now()+1400;
     const state=board.read(b);
@@ -31,8 +43,29 @@ async function operate(cmd) {
           cmd.keys.some((k,i)=>k ? state.regions[i]!==0 || state.colors[i*3]!==k[0] || state.colors[i*3+1]!==k[1] : state.regions[i]!==1)))) {
       throw Error('The keyboard reported a different setting. Refresh and retry.');
     }
-    return {state,model:b.model};
+    if(cmd.action!=='idle' && cmd.action!=='save')profiles.record(library.h,before,state);
+    return result(state);
   } finally {b.close()}
+}
+// Run only while the app is open. No system timers, startup tasks or permanent saves.
+const triggered=new Set();
+async function schedule(now=new Date()) {
+  if(!fs.existsSync(network.configDir) || Date.now()<busyUntil)return;
+  const time=now.toTimeString().slice(0,5);
+  for(const file of fs.readdirSync(network.configDir)) {
+    const match=/^profiles-(\d+)\.json$/.exec(file);
+    if(!match)continue;
+    const pid=Number(match[1]);
+    for(const profile of profiles.metadata(pid).profiles) {
+      const key=now.toDateString()+'-'+profile.id+'-'+time;
+      if(profile.time!==time || triggered.has(key))continue;
+      const devices=board.devices();
+      if(devices.length!==1)continue;
+      await operate({action:'load',pid,id:profile.id});
+      if(triggered.size>500)triggered.clear();
+      triggered.add(key);
+    }
+  }
 }
 async function decode(req) {
   let body='';
@@ -70,12 +103,23 @@ function handler(ip) {
       }
       if (req.method==='GET' && req.url==='/hosts') {
         const peers = remote ? [] : (group.peers||[]).map(({id,name,online,os})=>({id,name,online,os}));
-        return json(200,{here:group.self?.name||os.hostname(),remote,peers,effects,sharing:remote?'':sharing});
+        return json(200,{here:group.self?.name||os.hostname(),remote,peers,effects,port,sharing:remote?'':sharing});
       }
       if(req.method!=='POST' || req.headers.origin!=='http://'+authority ||
         req.headers['x-keyglow']!=='1' || req.headers['content-type']!=='application/json') return deny();
       if (!remote && req.url==='/settings') {
-        const {action,ids}=await decode(req);
+        const options=await decode(req);
+        const {action,ids}=options;
+        if(action==='battery')return json(200,{level:await require('./battery').battery()});
+        if(['inspect','rates','delay','sleep'].includes(action)) {
+          if(Date.now()<busyUntil)throw Error('Wait for the keyboard to finish saving.');
+          const b=board.open();
+          try {
+            const values=board.tuning(b,options);
+            if(action!=='inspect')revision++;
+            return json(200,{values,revision});
+          } finally {b.close()}
+        }
         if(action==='quit') {
           if(Date.now()<busyUntil) throw Error('Wait for the keyboard to finish saving.');
           res.once('finish',()=>process.exit(0));
@@ -155,9 +199,10 @@ async function main(args) {
   server.listen(port,loopback,async()=>{
     await refresh();
     setInterval(refresh,15000).unref();
+    setInterval(()=>schedule().catch(()=>{}),20000).unref();
     console.log('KeyGlow RGB',localURL);
     if (ui) launch();
   });
 }
 if (require.main===module) main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1});
-module.exports={handler,operate};
+module.exports={handler,operate,schedule};

@@ -10,6 +10,7 @@ const swatches=['#ff304f','#ff8000','#ffdb00','#60ff00','#00ef83','#00e3ff','#16
 const attr=(el,on)=>el.setAttribute('aria-pressed',String(on));
 let group,model,state,mode,keys=[],brush=[148,255],erasing=false,drag=false,working=false,connected=false;
 let target='here',pending=0,dirty=false,refreshAfter=0;
+let revision,checking=false;
 function status(text,error=false) {
   $('message').textContent=text;
   $('message').classList.toggle('error',error);
@@ -34,6 +35,7 @@ function updateBusy(on) {
   $('controls').disabled=on || !connected;
   $('host').disabled=on;
   $('refresh').disabled=on;
+  $('tools').inert=on;
 }
 async function send(cmd,where=target) {
   const response=await fetch('/control',{method:'POST',body:JSON.stringify({target:where,cmd}),
@@ -45,6 +47,7 @@ async function send(cmd,where=target) {
 async function hosts() {
   group=await (await fetch('/hosts')).json();
   hide('settings',group.remote);
+  hide('battery',group.remote);
   const options=[{id:'here',name:group.here+(group.remote?'':' · This computer')},
     ...group.peers.map(p=>({id:p.id,name:p.name+(p.online?'':' · Offline')}))];
   if(!options.some(p=>p.id===target)) target='here';
@@ -73,6 +76,8 @@ async function connect(auto=false) {
     status(e.message,true);
     $('device').textContent='Keyboard unavailable';
     $('link').textContent='';
+    hide('tools',true);
+    hide('advanced',true);
     $('board').replaceChildren();hide('empty',false);document.querySelector('.plate').hidden=true;
     hide('controls',true);
   } finally {updateBusy(false)}
@@ -83,11 +88,12 @@ async function apply(cmd) {
   const save=cmd.action==='save';
   status(save?'Saving to the keyboard…':'Applying…');
   try {
-    const result=await send({...cmd,pid:state.pid});
-    render(result,false);
-    status(save?'Save command accepted by the keyboard.':cmd.action==='idle'?
-      'Idle timer updated.':'Live on the keyboard. Save to keep this lighting.');
-  } catch(e) {status(e.message+' Refresh to read the current settings.',true)}
+    const result=await send({...cmd,pid:state.pid,revision});
+    render(result,['load','undo','redo','scene'].includes(cmd.action));
+    const messages={save:'Save command accepted by the keyboard.',idle:'Idle timer updated.',store:'Profile saved.',import:'Profile imported.',remove:'Profile removed.'};
+    status(messages[cmd.action] || 'Live on the keyboard. Save to keep this lighting.');
+    return true;
+  } catch(e) {status(e.message+' Refresh to read the current settings.',true);$('profileStatus').textContent=e.message;return false}
   finally {updateBusy(false);refreshAfter=Date.now()+3000}
 }
 function category(id) {
@@ -98,12 +104,18 @@ function category(id) {
 }
 function render(response,reset) {
   ({model,state}=response);
+  revision=response.revision;
+  updateProfiles(response);
+  hide('advanced',group.remote || target!=='here' || state.pid!==0x1210);
+  zoneDraft=null;picking=false;attr($('pick'),false);
   document.querySelector('.plate').hidden=false;hide('empty',true);hide('controls',false);
   $('device').textContent=model.name;
   $('link').textContent=model.variant+'  ·  '+state.transport;
   mode=state.mode;
   keys=Array.from({length:model.count},(_,i)=>mode===24 && state.regions[i]===1 ? null : state.colors.slice(3*i,3*i+2));
   if(mode===24 && state.layers[0][0]!==23 && !state.regions.some(Boolean)) mode=state.layers[0][0];
+  if(state.mode===24 && ((state.regions.some(Boolean) && (state.layers[0][0]!==23 || !presses.some(p=>p.id===state.layers[1][0]))) ||
+     state.layers.some(l=>l[8]!==0))) {mode=25;prepareZones()}
   if (reset || category(mode)!==24) {
     brush=category(mode)===24 ? keys.find(Boolean)||state.color :
       state.mode===24?state.layers[0].slice(1,3):state.color;
@@ -127,25 +139,31 @@ function amounts() {
 function setBrush(value) {
   brush=value;erasing=false;
   $('color').value=hex(value);attr($('erase'),false);
+  $('hex').value=hex(value).toUpperCase();
   Array.from($('swatches').children).forEach((b,i)=>b.classList.toggle('picked',same(value,hsv(swatches[i]))));
 }
 function display() {
   const tab=category(mode),paint=tab===24;
-  $('board').classList.toggle('paint',paint);
+  hide('motion',!(mode>=2 && mode<=22 || (paint && $('breath').checked)));
+  $('board').classList.toggle('reactive',tab===19);
+  const zones=mode===25;
+  $('board').classList.toggle('paint',paint || zones);
+  hide('zones',!zones);hide('paintTools',!paint);
+  if(zones)zoneOptions();
   const effect=group.effects.find(e=>e.id===mode);
   const press=presses.find(e=>e.id===mode);
   for(const b of $('modes').children)attr(b,+b.dataset.mode===tab);
-  $('style').textContent=effect?.name || press?.name || ({0:'Off',1:'Solid',2:'Breathe',23:'Per-key colors',24:'Per-key colors'})[mode] || '';
+  $('style').textContent=effect?.name || press?.name || ({0:'Off',1:'Solid',2:'Breathe',23:'Per-key colors',24:'Per-key colors',25:'Two lighting zones'})[mode] || '';
   hide('listRow',tab!==10 && tab!==19);
   if(tab===10 || tab===19) {
     $('listLabel').textContent=tab===10?'Animation':'On press';
     fillSelect($('list'),tab===10?group.effects.filter(e=>e.id!==5):presses,mode);
-    $('about').textContent=effect?.about || 'The keyboard reacts on its own.';
+    $('about').textContent=effect?.about || 'Click a key above to preview the reaction.';
   }
   hide('colors',!paint && ![1,2,3,18,19,20,22].includes(mode));
   hide('erase',!paint);hide('fill',!paint);hide('paintRow',!paint);
   $('colorLabel').textContent=paint?'Brush':'Color';
-  hide('speedRow',mode===0 || mode===1 || (paint && !$('breath').checked && keys.every(Boolean)));
+  hide('speedRow',zones || mode===0 || mode===1 || (paint && !$('breath').checked && keys.every(Boolean)));
   $('hint').textContent=paint?'Click or drag across the keys to paint. Erased keys light up when pressed.':
     mode===0?'Choose any lighting style to turn the lights back on.':
     mode===5?'A rainbow rolls across the keys.':'';
@@ -155,6 +173,7 @@ function display() {
   draw();
 }
 function preview(key) {
+  if(mode===25)return zonePreview(key);
   const x=(key.x+key.w/2)/model.width, y=(key.row+.5)/model.rows;
   const d=Math.hypot(x-.5,(y-.5)*.4);
   const angle=Math.atan2((y-.5)*.4,x-.5)/(2*Math.PI)+.5;
@@ -190,18 +209,28 @@ function draw() {
     el.className='cap'+(k.id==='knob'?' knob':'');
     const label=labels[k.id] ?? (k.label || (k.id.length<=3?k.id.toUpperCase():k.id.slice(0,4)));
     el.textContent=label;el.title=k.id;el.dataset.led=k.led;el.setAttribute('aria-label',k.id);
-    el.tabIndex=category(mode)===24?0:-1;
+    el.tabIndex=[19,24,25].includes(category(mode))?0:-1;
     el.style.left=(k.x+.042)*100/width+'%'; el.style.width=(k.w-.084)*100/width+'%';
     el.style.top=(k.row+.042+(k.row===0?0:.18))*100/height+'%';
     el.style.height=.916*100/height+'%';
     if(label.length>=4 && k.w<=1)el.style.fontSize='1.53cqw';
     tint(el,preview(k));
-    el.onclick=e=>{if(e.detail===0 && category(mode)===24 && !working){paintKey(el);commit()}};
+    if(mode===25 && zoneDraft.regions[k.led])el.classList.add('zoneB');
+    el.onclick=e=>{
+      if(category(mode)===19){previewPress(k);return}
+      if(e.detail===0 && (category(mode)===24 || mode===25) && !working){paintKey(el);commit()}
+    };
     return el;
   }));
 }
 function paintKey(el) {
   if(!el?.classList.contains('cap'))return;
+  if(mode===25){zoneKey(el);return}
+  if(picking) {
+    const selected=keys[+el.dataset.led];
+    if(selected)setBrush(selected);
+    picking=false;attr($('pick'),false);drag=false;return;
+  }
   const value=erasing?null:brush;
   keys[+el.dataset.led]=value;tint(el,value);dirty=true;
 }
@@ -213,6 +242,7 @@ function commit() {
 }
 function choose(id) {
   if(working || !connected)return;
+  if(id===25){prepareZones();mode=25;display();status('Drag over keys to assign a zone. Choose Apply zones when ready.');return}
   if(category(id)===24){
     if(category(mode)!==24) {
       keys=Array.from({length:model.count},()=>null);
@@ -224,7 +254,7 @@ function choose(id) {
   }
 }
 $('board').onpointerdown=e=>{
-  if(category(mode)!==24 || working || e.button!==0)return;
+  if((category(mode)!==24 && mode!==25) || working || e.button!==0)return;
   e.preventDefault();drag=true;paintKey(e.target);
 };
 window.onpointermove=e=>{if(drag)paintKey(document.elementFromPoint(e.clientX,e.clientY))};
@@ -242,7 +272,10 @@ $('fill').onclick=()=>{keys.fill(erasing?null:brush);dirty=true;commit()};
 $('erase').onclick=()=>{erasing=!erasing;attr($('erase'),erasing)};
 for(const id of ['dark','pressColor','breath'])$(id).onchange=()=>{dirty=true;commit()};
 function changeColor(color) {
-  if(color==='#000000' && category(mode)===24){erasing=true;attr($('erase'),true);return}
+  if(color==='#000000'){
+    if(category(mode)===24){erasing=true;attr($('erase'),true);return}
+    return choose(0);
+  }
   setBrush(hsv(color));
   if(category(mode)!==24)choose(mode);
 }
@@ -253,15 +286,24 @@ for(const c of swatches) {
   $('swatches').append(el);
 }
 setInterval(async()=>{
-  if(document.hidden || working || drag || Date.now()<refreshAfter || document.activeElement?.tagName==='SELECT')return;
+  if(document.hidden || checking || working || drag || Date.now()<refreshAfter || document.querySelector('dialog[open]'))return;
   if(!connected){connect(target==='here');return}
-  if(target==='here' && !group?.remote) {
-    try {if(!(await send({action:'detect'})).detected)connect(true)}catch{status('Cannot reach the local app. Reopen KeyGlow RGB.',true)}
-  }
-},12000);
-async function settings(action,ids) {
+  checking=true;
+  try {
+    const old=revision,from=target;
+    const result=await send({action:'detect'});
+    if(working || old!==revision || from!==target || drag)return;
+    if(!result.detected)await connect(target==='here');
+    else if(result.revision!==revision) {
+      await connect(false);
+      if(connected)status('Updated from another panel or a scheduled profile.');
+    }
+  }catch{status('Connection interrupted. Check that KeyGlow RGB is open and refresh.',true)}
+  finally{checking=false}
+},7000);
+async function settings(action,ids,options={}) {
   const response=await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json','X-KeyGlow':'1'},
-    body:JSON.stringify({action,ids})});
+    body:JSON.stringify({action,ids,...options})});
   const value=await response.json();
   if(!response.ok)throw Error(value.error);
   return value;
@@ -279,7 +321,7 @@ $('settings').onclick=async()=>{
       label.append(check,p.name+' · '+p.os+(p.online?'':' · Offline'));
       return label;
     }));
-    $('address').textContent='Paired computers can also open http://'+self.ip+':48731 in a browser.';
+    $('address').textContent='Paired computers can also open http://'+self.ip+':'+group.port+' in a browser.';
     $('pair').disabled=false;
   } catch {
     $('peers').textContent='Tailscale is unavailable. You can still use a local keyboard.';
@@ -302,4 +344,3 @@ $('quit').onclick=async()=>{
     window.close();
   }catch(e){$('address').textContent=e.message}
 };
-connect(true);

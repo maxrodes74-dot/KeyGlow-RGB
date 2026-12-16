@@ -18,6 +18,9 @@ jobs:
         working-directory: desktop
       - run: npm test
         working-directory: desktop
+      - name: Verify the portable folder with the native USB library
+        run: node launch/smoke.js
+        working-directory: desktop
       - name: Build the native menu bar app
         if: runner.os == 'macOS'
         run: ./build.sh

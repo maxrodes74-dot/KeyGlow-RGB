@@ -25,6 +25,8 @@ fieldset:disabled{opacity:.55}
 #host{max-width:45vw}
 .card{border:1px solid var(--edge);border-radius:22px;background:var(--card);padding:22px 26px;box-shadow:0 4px 18px #1a315a08}
 #link{font-size:13px;font-weight:550;color:var(--muted)}
+#batteryLevel{font-size:12px;font-weight:600;border:1px solid var(--muted);border-radius:5px;padding:1px 4px}
+#batteryLevel.low{color:#db4238;border-color:currentColor}
 #link:not(:empty):before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#15b680}
 .plate{background:linear-gradient(155deg,#28313d,#10141c);box-shadow:inset 0 1px 0 #65717f,0 2px 3px #05122830;border:2px solid #171d27;padding:2.1%;border-radius:15px;margin:17px 0 21px;container-type:inline-size}
 #board{position:relative;aspect-ratio:16/6.25;user-select:none;touch-action:pan-y}
@@ -103,6 +105,57 @@ input[type=text],input[type=number],#hex{font:inherit;color:inherit;background:v
 #tester{width:min(850px,98vw)}
 #testBoard{position:relative}
 #testBoard button{opacity:1}
+/* Resting lighting above, independent press effects below, as in PanelView.swift. */
+#pressPanel{padding-bottom:16px}
+#pressOptions,#tweaks{display:grid;gap:13px}
+#pressOptions{padding-top:14px}
+#pressOptions .row>label:first-child{min-width:82px}
+#pressPanel .small,#independent{font-size:12px;color:var(--muted)}
+#try{margin-left:auto}
+#fine,#try,#zoneToggle{padding:4px 9px;display:flex;align-items:center;gap:6px;font-size:12px}
+#fine svg{width:15px;height:15px}
+#fine[aria-expanded=true]{color:var(--blue);border-color:var(--blue)}
+#options .row>label[for=low]{min-width:122px}
+#rangeText{min-width:94px}
+#lifeValue{min-width:60px}
+.dual{height:24px;flex:1;min-width:60px;position:relative;cursor:pointer}
+.dual:before,#fillRange{content:"";position:absolute;top:9px;left:0;right:0;height:6px;border-radius:9px;background:var(--edge)}
+#fillRange{background:var(--btn)}
+.dual input[type=range]{appearance:none;position:absolute;inset:0;width:100%;margin:0;height:24px;background:none;pointer-events:none}
+.dual input::-webkit-slider-thumb,.spectrum::-webkit-slider-thumb{appearance:none;width:18px;height:18px;background:white;border-radius:100%;box-shadow:0 1px 5px #00183855;border:1px solid #8fa1ba77;pointer-events:auto;cursor:grab}
+.dual input::-moz-range-thumb,.spectrum::-moz-range-thumb{width:17px;height:17px;background:white;border-radius:100%;box-shadow:0 1px 5px #00183855;border:1px solid #8fa1ba77;pointer-events:auto;cursor:grab}
+.dual input:focus{z-index:1}
+input.spectrum[type=range]{appearance:none;height:14px;border-radius:9px;margin:4px 0;min-width:96px;box-shadow:inset 0 0 0 1px #7773;background:linear-gradient(to right,#ff252d,#ffef00 16%,#1aff51 31%,#04edff 47%,#3047ff 63%,#fb20ff 79%,#ff0023 94%,white)}
+.spectrum.faded{opacity:.5}
+#pressOptions .row{flex-wrap:wrap}
+#paintRow{gap:9px;font-size:12px}
+#paintRow #swatches{flex-basis:auto;gap:6px}
+#paintRow #swatches button{width:20px;height:20px}
+#paintRow label{white-space:nowrap}
+#ink{width:35px}
+#palette{font-size:13px;padding:6px}
+#colors{min-height:32px}
+#board.paint .cap{cursor:crosshair}
+@media(min-width:721px) {
+  main{max-width:770px}
+  .card{padding:16px 22px}
+  .plate{padding:1.7%;margin:13px 0 17px}
+  header{margin-bottom:12px}
+  .brightness{margin-bottom:15px}
+  #options{gap:12px;padding:14px 0}
+  nav button{padding:7px 2px}
+  #reactions button{padding:6px 2px}
+}
+@media(max-width:720px) {
+  #reactions,#modes{grid-template-columns:repeat(3,1fr)}
+  #rangeText{min-width:74px;font-size:12px}
+  #options .row>label[for=low]{min-width:0;font-size:12px}
+  #pressOptions .row>label:first-child{min-width:65px}
+  #inkHue{min-width:68px}
+  #colors #colorLabel{display:flex;min-width:42px}
+  #motion{font-size:11px}
+  .identity{display:grid}
+}
 a{color:var(--blue)}
 @media(max-width:620px){.identity{display:grid;gap:0}#tools button{padding:5px}#device{font-size:14px}#tools{gap:2px}#zoneRate{min-width:84px}}
 [hidden]{display:none!important}
@@ -131,6 +184,7 @@ nav{display:grid;grid-template-columns:repeat(4,1fr)}nav button{display:flex;jus
 #colors label{display:none}.row{gap:9px}#about{flex-basis:100%}#scope{display:none}
 }
 @media(max-width:490px){
+#batteryLevel{display:none}
 body{font-size:13px}h1{font-size:17px}h1 span,.brand img,nav svg{display:none}h2{font-size:15px}
 #host{font-size:12px}#link{font-size:11px}#save{margin:0;width:100%}
 #swatches{flex-basis:100%}#swatches button{width:21px;height:21px}.card{padding:12px}

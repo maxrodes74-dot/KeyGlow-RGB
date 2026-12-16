@@ -6,7 +6,7 @@ const path=require('node:path');
 async function output(command,args) {
   return (await exec(command,args,{windowsHide:true,timeout:7500,maxBuffer:2e6})).stdout;
 }
-async function battery() {
+async function readBattery() {
   try {
     let number;
     if(process.platform==='win32') {
@@ -23,5 +23,10 @@ async function battery() {
     if(/^\d{1,3}$/.test(number) && +number<=100)return +number;
   } catch {}
   return null;
+}
+let result,checked=0;
+function battery(){
+  if(!result||Date.now()-checked>15000){checked=Date.now();result=readBattery()}
+  return result;
 }
 module.exports={battery};

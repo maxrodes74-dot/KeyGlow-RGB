@@ -47,7 +47,6 @@ async function send(cmd,where=target) {
 async function hosts() {
   group=await (await fetch('/hosts')).json();
   hide('settings',group.remote);
-  hide('battery',group.remote);
   const options=[{id:'here',name:group.here+(group.remote?'':' · This computer')},
     ...group.peers.map(p=>({id:p.id,name:p.name+(p.online?'':' · Offline')}))];
   if(!options.some(p=>p.id===target)) target='here';
@@ -71,6 +70,9 @@ async function connect(auto=false) {
     if(target!=='here')$('scope').textContent='Via Tailscale';
     connected=true;
     render(result,true);
+    hide('battery',group.remote || target!=='here');
+    hide('batteryLevel',true);
+    if(!group.remote&&target==='here')refreshBattery();
     status('Current settings read from the keyboard.');
   } catch(e) {
     status(e.message,true);
@@ -91,12 +93,15 @@ async function apply(cmd) {
     const result=await send({...cmd,pid:state.pid,revision});
     render(result,['load','undo','redo','scene'].includes(cmd.action));
     const messages={save:'Save command accepted by the keyboard.',idle:'Idle timer updated.',store:'Profile saved.',import:'Profile imported.',remove:'Profile removed.'};
-    status(messages[cmd.action] || 'Live on the keyboard. Save to keep this lighting.');
+    const custom=state.look&&(Layers.reacts(state.look)||Layers.moving(state.look));
+    if(custom)messages.save='Saved the closest built-in effect. KeyGlow keeps the full look while running.';
+    status(messages[cmd.action] || (custom?'Use Profiles to save the full look. Keep KeyGlow running for this effect.':'Live on the keyboard. Save to keep this lighting.'));
     return true;
   } catch(e) {status(e.message+' Refresh to read the current settings.',true);$('profileStatus').textContent=e.message;return false}
   finally {updateBusy(false);refreshAfter=Date.now()+3000}
 }
 function category(id) {
+  if(id===5 && nativeWave)return 10;
   if(id===23 || id===24)return 24;
   if(id>=18 && id<=22)return 19;
   if(id>=3 && id<=17 && id!==5)return 10;
@@ -116,15 +121,17 @@ function render(response,reset) {
   if(mode===24 && state.layers[0][0]!==23 && !state.regions.some(Boolean)) mode=state.layers[0][0];
   if(state.mode===24 && ((state.regions.some(Boolean) && (state.layers[0][0]!==23 || !presses.some(p=>p.id===state.layers[1][0]))) ||
      state.layers.some(l=>l[8]!==0))) {mode=25;prepareZones()}
+  readLayerControls(reset);
   if (reset || category(mode)!==24) {
     brush=category(mode)===24 ? keys.find(Boolean)||state.color :
-      state.mode===24?state.layers[0].slice(1,3):state.color;
+      layered()?look.tint:state.mode===24?state.layers[0].slice(1,3):state.color;
     erasing=false;
   }
   $('level').value=Math.round(state.level*100/255);
-  $('level').disabled=mode===0;
+  $('level').disabled=mode===0 && look.press==='none';
   $('speed').value=state.mode===24 ? state.layers[0][3]||1 : state.speed||1;
   $('breath').checked=Boolean(state.type);
+  if(layered())$('breath').checked=look.paintPulse;
   $('pressColor').value=hex(state.layers[1].slice(1,3));
   fillSelect($('dark'),presses,presses.some(p=>p.id===state.layers[1][0])?state.layers[1][0]:18);
   const times=[60,120,300,600,900,1200,1800,2700,3600];
@@ -134,12 +141,14 @@ function render(response,reset) {
 }
 function amounts() {
   $('pct').textContent=$('level').value+'%';
-  $('rate').textContent=Math.round(100*$('speed').value/255)+'%';
+  $('rate').textContent=layered()?(mode===5?(+$('speed').value===0?'Still':$('speed').value+'%'):
+    (9-Number($('speed').value)*.075).toFixed(1)+' s'):Math.round(100*$('speed').value/255)+'%';
 }
 function setBrush(value) {
   brush=value;erasing=false;
   $('color').value=hex(value);attr($('erase'),false);
   $('hex').value=hex(value).toUpperCase();
+  $('baseHue').value=spectrumPoint(value);
   Array.from($('swatches').children).forEach((b,i)=>b.classList.toggle('picked',same(value,hsv(swatches[i]))));
 }
 function display() {
@@ -153,20 +162,20 @@ function display() {
   const effect=group.effects.find(e=>e.id===mode);
   const press=presses.find(e=>e.id===mode);
   for(const b of $('modes').children)attr(b,+b.dataset.mode===tab);
-  $('style').textContent=effect?.name || press?.name || ({0:'Off',1:'Solid',2:'Breathe',23:'Per-key colors',24:'Per-key colors',25:'Two lighting zones'})[mode] || '';
+  $('style').textContent=(layered()?null:effect?.name) || press?.name || ({0:'Off',1:'Solid',2:'Breathe',5:'Rainbow',23:'Per-key colors',24:'Per-key colors',25:'Two lighting zones'})[mode] || '';
   hide('listRow',tab!==10 && tab!==19);
   if(tab===10 || tab===19) {
     $('listLabel').textContent=tab===10?'Animation':'On press';
-    fillSelect($('list'),tab===10?group.effects.filter(e=>e.id!==5):presses,mode);
+    fillSelect($('list'),tab===10?group.effects:presses,mode);
     $('about').textContent=effect?.about || 'Click a key above to preview the reaction.';
   }
   hide('colors',!paint && ![1,2,3,18,19,20,22].includes(mode));
-  hide('erase',!paint);hide('fill',!paint);hide('paintRow',!paint);
+  hide('erase',!paint);hide('fill',!paint);hide('clearPaint',!paint);hide('paintRow',!paint);
   $('colorLabel').textContent=paint?'Brush':'Color';
   hide('speedRow',zones || mode===0 || mode===1 || (paint && !$('breath').checked && keys.every(Boolean)));
-  $('hint').textContent=paint?'Click or drag across the keys to paint. Erased keys light up when pressed.':
-    mode===0?'Choose any lighting style to turn the lights back on.':
-    mode===5?'A rainbow rolls across the keys.':'';
+  $('hint').textContent=paint?'Click or drag across the keys to paint.':
+    mode===0?'The background stays dark. Press effects can still light the keys.':'';
+  displayLayers();
   amounts();
   const previous=erasing;
   setBrush(brush);erasing=previous;attr($('erase'),erasing);
@@ -209,7 +218,7 @@ function draw() {
     el.className='cap'+(k.id==='knob'?' knob':'');
     const label=labels[k.id] ?? (k.label || (k.id.length<=3?k.id.toUpperCase():k.id.slice(0,4)));
     el.textContent=label;el.title=k.id;el.dataset.led=k.led;el.setAttribute('aria-label',k.id);
-    el.tabIndex=[19,24,25].includes(category(mode))?0:-1;
+    el.tabIndex=([24,25].includes(category(mode))||layered()&&look.press!=='none')?0:-1;
     el.style.left=(k.x+.042)*100/width+'%'; el.style.width=(k.w-.084)*100/width+'%';
     el.style.top=(k.row+.042+(k.row===0?0:.18))*100/height+'%';
     el.style.height=.916*100/height+'%';
@@ -217,7 +226,7 @@ function draw() {
     tint(el,preview(k));
     if(mode===25 && zoneDraft.regions[k.led])el.classList.add('zoneB');
     el.onclick=e=>{
-      if(category(mode)===19){previewPress(k);return}
+      if(layered() && mode!==24 && look.press!=='none'){tryKey(k);return}
       if(e.detail===0 && (category(mode)===24 || mode===25) && !working){paintKey(el);commit()}
     };
     return el;
@@ -237,20 +246,23 @@ function paintKey(el) {
 function commit() {
   if(!dirty)return;
   dirty=false;
-  return apply({action:'paint',keys,dark:+$('dark').value,color:hsv($('pressColor').value),
-    speed:+$('speed').value,breathe:$('breath').checked});
+  look.paintPulse=$('breath').checked;
+  return applyLook();
 }
-function choose(id) {
+function choose(id,fromList=false) {
   if(working || !connected)return;
+  nativeWave=id===5 && fromList;
   if(id===25){prepareZones();mode=25;display();status('Drag over keys to assign a zone. Choose Apply zones when ready.');return}
   if(category(id)===24){
     if(category(mode)!==24) {
-      keys=Array.from({length:model.count},()=>null);
-      for(const k of model.keys)keys[k.led]=preview(k)?.map(Math.round).map(v=>v%256) || null;
+      keys=rememberedPaint || Array.from({length:model.count},()=>look.tint);
     }
-    mode=24;display();status('Paint a key or use Fill to apply the brush to all keys.');
+    look.base=24;return applyLook();
+  } else if([0,1,2,5].includes(id)&&!nativeWave) {
+    look.base=id;
+    return applyLook();
   } else {
-    apply({action:'effect',mode:id,speed:+$('speed').value,color:brush});
+    return apply({action:'effect',mode:id,speed:fromList?+$('speed').value:effectSpeed,color:brush});
   }
 }
 $('board').onpointerdown=e=>{
@@ -262,11 +274,15 @@ window.onpointerup=window.onpointercancel=()=>{if(drag){drag=false;commit()}};
 $('refresh').onclick=()=>connect(target==='here');
 $('host').onchange=()=>{target=$('host').value;connect()};
 for(const el of $('modes').children)el.onclick=()=>choose(+el.dataset.mode);
-$('list').onchange=()=>choose(+$('list').value);
+$('list').onchange=()=>choose(+$('list').value,true);
 $('level').oninput=$('speed').oninput=amounts;
 $('level').onchange=()=>apply({action:'level',value:Math.round(+$('level').value*255/100)});
 $('idle').onchange=()=>apply({action:'idle',value:+$('idle').value});
-$('speed').onchange=()=>{if(category(mode)===24){dirty=true;commit()}else choose(mode)};
+$('speed').onchange=()=>{
+  if(!layered()){effectSpeed=+$('speed').value;return choose(mode,true)}
+  if(mode===5)look.drift=+$('speed').value;else look.pace=+$('speed').value;
+  applyLook();
+};
 $('save').onclick=()=>apply({action:'save'});
 $('fill').onclick=()=>{keys.fill(erasing?null:brush);dirty=true;commit()};
 $('erase').onclick=()=>{erasing=!erasing;attr($('erase'),erasing)};
@@ -277,7 +293,8 @@ function changeColor(color) {
     return choose(0);
   }
   setBrush(hsv(color));
-  if(category(mode)!==24)choose(mode);
+  if(category(mode)===24)return;
+  if(layered()){look.tint=brush;applyLook()}else choose(mode,true);
 }
 $('color').onchange=()=>changeColor($('color').value);
 for(const c of swatches) {

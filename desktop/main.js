@@ -6,16 +6,19 @@ const {effects}=require('./models');
 const board=require('./keyboard');
 const network=require('./network');
 const profiles=require('./profiles');
+const live=require('./live');
 const {port}=network;
 const loopback='127.0.0.1';
 const localURL='http://'+loopback+':'+port;
 const files = new Map([
   ['/', ['public/index.html','text/html']], ['/app.js',['public/app.js','text/javascript']],
   ['/studio.js',['public/studio.js','text/javascript']],
+  ['/layers.js',['public/layers.js','text/javascript']], ['/controls.js',['public/controls.js','text/javascript']],
   ['/style.css',['public/style.css','text/css']], ['/icon.png',['../docs/icon.png','image/png']]
 ]);
 let group={}, sharing='', busyUntil=0, listener, updating=false;
 let revision=Date.now();
+live.notify(()=>revision++);
 
 async function operate(cmd) {
   if (!cmd || typeof cmd.action!=='string') throw Error('Choose a setting.');
@@ -23,18 +26,55 @@ async function operate(cmd) {
   if (cmd.action!=='read' && cmd.revision!==undefined && cmd.revision!==revision)
     throw Error('Another panel changed the keyboard. Refresh to see the latest settings.');
   if (cmd.action!=='read' && Date.now()<busyUntil) throw Error('Saving the lighting. Please wait a second.');
+  if (cmd.action==='tryPress')return {played:live.tryPress(cmd.led)};
+  if(live.problem())live.resume();
+  if(live.problem())throw Error(live.problem());
+  const active=live.current();
+  if(live.running() && ['read','store','remove','import','schedule'].includes(cmd.action)){
+    const model=require('./models').models.find(m=>m.pid===active.pid);
+    const library=profiles.metadata(model.pid);
+    if(cmd.action!=='read'){profiles.run({model},cmd,library,active);revision++}
+    return {state:active,model,...profiles.info(library),revision,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone};
+  }
+  const previous=live.running()?active:null;
+  live.stop();
   const b=board.open();
+  let held=false, before;
   try {
     const library=profiles.metadata(b.model.pid);
-    const before=board.read(b);
-    const result=state=>({state,model:b.model,...profiles.info(library),
-      revision:cmd.action==='read'?revision:++revision,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone});
+    before=previous?.pid===b.model.pid?previous:live.reconcile(board.read(b));
+    const result=state=>{
+      if(cmd.action!=='read'){
+        held=live.show(b,state);
+        live.remember(state);
+      }
+      return {state,model:b.model,...profiles.info(library),
+        revision:cmd.action==='read'?revision:++revision,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone};
+    };
     if(cmd.action==='read')return result(before);
+    if(cmd.action==='look'){
+      const value=live.resting(b.model,before,cmd.look,cmd.keys);
+      return result(profiles.run(b,{action:'scene',pid:cmd.pid,value},library,before));
+    }
     if(['store','import','load','remove','undo','redo','scene','schedule'].includes(cmd.action))
       return result(profiles.run(b,cmd,library,before));
-    if (cmd.action!=='read') board.change(b,cmd);
+    if(cmd.action==='save'&&before.look){
+      board.validate(cmd,b.model);
+      busyUntil=Date.now()+1600;
+      try{
+        board.restore(b,live.fallback(before));
+        board.change(b,cmd);
+        await delay(1400);
+      }finally{board.restore(b,before);busyUntil=0}
+      return result(before);
+    }
+    board.change(b,cmd);
     if (cmd.action==='save') busyUntil=Date.now()+1400;
     const state=board.read(b);
+    if(before.look && ['level','idle'].includes(cmd.action)) {
+      state.look=before.look;
+      if(cmd.action==='idle')state.level=before.level;
+    }
     if (cmd.action==='save') await delay(1400);
     if ((cmd.action==='effect' && state.mode!==cmd.mode) ||
         (cmd.action==='level' && Math.abs(state.level-cmd.value)>4) ||
@@ -45,7 +85,12 @@ async function operate(cmd) {
     }
     if(cmd.action!=='idle' && cmd.action!=='save')profiles.record(library.h,before,state);
     return result(state);
-  } finally {b.close()}
+  } catch(e) {
+    if(!held&&before?.look){
+      try{board.restore(b,before);held=live.show(b,before)}catch{}
+    }
+    throw e;
+  } finally {if(!held)b.close()}
 }
 // Run only while the app is open. No system timers, startup tasks or permanent saves.
 const triggered=new Set();
@@ -116,12 +161,14 @@ function handler(ip) {
           const b=board.open();
           try {
             const values=board.tuning(b,options);
+            if(live.current())live.current().sleep=values.sleep;
             if(action!=='inspect')revision++;
             return json(200,{values,revision});
           } finally {b.close()}
         }
         if(action==='quit') {
           if(Date.now()<busyUntil) throw Error('Wait for the keyboard to finish saving.');
+          live.quit();
           res.once('finish',()=>process.exit(0));
           return json(200,{closed:true});
         }
@@ -166,7 +213,7 @@ function launch() {
   if(process.platform==='win32') {
     exe=[process.env['ProgramFiles(x86)']+'/Microsoft/Edge/Application/msedge.exe',
       process.env.ProgramFiles+'/Google/Chrome/Application/chrome.exe'].find(p=>fs.existsSync(p));
-    args=['--app='+localURL,'--window-size=900,855'];
+    args=['--app='+localURL,'--window-size=810,940'];
     if(!exe) {exe='rundll32.exe';args=['url.dll,FileProtocolHandler',localURL]}
   } else if(process.platform==='darwin') {
     exe='/usr/bin/open';
@@ -197,8 +244,11 @@ async function main(args) {
     else {console.error(e.message);process.exitCode=1}
   });
   server.listen(port,loopback,async()=>{
+    live.resume();
+    for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{try{live.quit()}finally{process.exit(0)}});
     await refresh();
     setInterval(refresh,15000).unref();
+    setInterval(()=>{if(Date.now()>=busyUntil)try{live.retry()}catch{}},15000).unref();
     setInterval(()=>schedule().catch(()=>{}),20000).unref();
     console.log('KeyGlow RGB',localURL);
     if (ui) launch();

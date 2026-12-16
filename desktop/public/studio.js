@@ -39,7 +39,7 @@ $('hex').onchange=()=>{
 $('hex').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 function lighting() {
   const {pid,mode,level,speed,type,color,colors,regions,layers}=state;
-  return structuredClone({pid,mode,level,speed,type,color,colors,regions,layers});
+  return structuredClone({pid,mode,level,speed,type,color,colors,regions,layers,...(state.look?{look:state.look}:{})});
 }
 function step(effect,color,speed,seconds=5) {
   const time=1000*seconds;
@@ -48,7 +48,7 @@ function step(effect,color,speed,seconds=5) {
 const layer=(...args)=>[...step(...args),...Array(32).fill(0)];
 const duration=s=>Math.round((s[4]+256*s[5]+65536*s[6]+16777216*s[7])/1000);
 function prepareZones(){
-  zoneDraft=lighting();slot=0;
+  zoneDraft=lighting();delete zoneDraft.look;slot=0;
   if(mode!==25 && !(state.mode===24 && state.regions.some(Boolean))) {
     const base=state.mode===24?state.layers[0][0]:state.mode || 5;
     zoneDraft.layers=[layer(base,base===23?[0,255]:brush,state.speed),layer(1,[6,245],120)];
@@ -118,6 +118,8 @@ for(const id of ['zoneEffect','zoneColor','zoneRate','seconds'])$(id).onchange=(
 $('mix').onclick=()=>apply({action:'scene',value:zoneDraft});
 
 const presets=[
+  ['Solid + Glow',[145,255],[0,0],{base:1,press:'glow'}],
+  ['Breathe + Ripple',[183,210],[111,225],{base:2,press:'ripple',low:25,high:80}],
   ['Ocean',[138,255],[182,225],0],
   ['Sunset',[5,230],[216,250],2],
   ['Northern lights',[92,230],[168,250],1],
@@ -129,6 +131,11 @@ const presets=[
 ];
 function preset(a,b,axis) {
   const value=lighting();
+  if(typeof axis==='object'){
+    value.look={...Layers.defaults,...axis,tint:a,ink:b};
+    return value;
+  }
+  delete value.look;
   value.mode=24;value.type=0;
   value.layers=[layer(23,[0,255],110),layer(19,b,60)];
   value.regions.fill(0);
@@ -252,13 +259,19 @@ $('advanced').onclick=()=>{$('tune').showModal();tuning('inspect')};
 $('rates').onclick=()=>tuning('rates',{usb:set('usb'),radio:set('radio')});
 $('delay').onclick=()=>{if($('press').value && $('release').value)tuning('delay',{press:set('press'),release:set('release')})};
 $('sleepSet').onclick=()=>tuning('sleep',{sleep:set('sleep')});
-$('battery').onclick=async()=>{
-  hide('report',false);$('report').textContent='Checking the local Bluetooth battery reading…';
+async function refreshBattery(manual=false) {
+  if(manual){hide('report',false);$('report').textContent='Checking the local Bluetooth battery reading…'}
   try {
     const {level}=await settings('battery');
-    $('report').textContent=level===null?'No Bluetooth battery reading. The cable and receiver do not report a level.':'Last battery reading on this computer · '+level+'%';
-  }catch(e){$('report').textContent=e.message}
-};
+    if(target!=='here'||!connected)return;
+    hide('batteryLevel',level===null);
+    $('batteryLevel').textContent=level===null?'':level+'%';
+    $('batteryLevel').classList.toggle('low',level!==null&&level<20);
+    if(manual)$('report').textContent=level===null?'No Bluetooth battery reading. The cable and receiver do not report a level.':'Last battery reading on this computer · '+level+'%';
+  }catch(e){if(manual)$('report').textContent=e.message}
+}
+$('battery').onclick=()=>refreshBattery(true);
+setInterval(()=>{if(connected&&!document.hidden&&target==='here'&&!group.remote)refreshBattery()},300000);
 document.addEventListener('keydown',event=>{
   if(document.querySelector('dialog[open]') || !connected || working ||
       event.target.matches('input,textarea,select') || !(event.ctrlKey || event.metaKey))return;
@@ -266,31 +279,18 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();
   $(event.shiftKey || event.key.toLowerCase()==='y'?'redo':'undo').click();
 });
-// Preview only. The keyboard runs the built-in effect, so animation never sends USB frames.
+// Drawing the preview is independent of the controller's hardware timer.
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let pulse=null;
 function motionLabel(){$('motion').textContent=paused?'Play preview':'Pause preview'}
 motionLabel();
 $('motion').onclick=()=>{paused=!paused;motionLabel();if(paused)draw()};
-function previewPress(k){pulse={x:k.x+k.w/2,y:k.row,at:performance.now()};paused=false;motionLabel()}
-function animated(k,t,now) {
+function animated(k,t) {
   const x=(k.x+k.w/2)/model.width,y=(k.row+.5)/model.rows;
   const dx=x-.5,dy=(y-.5)*model.rows/model.width,r=Math.hypot(dx,dy);
   const angle=Math.atan2(dy,dx)/(2*Math.PI)+.5;
   const seed=(k.led*73%97)/97;
   const hue=h=>[((h%1)+1)%1*256,240];
-  if(mode===2 || mode===23 || mode===24) return [mode===2?brush:keys[k.led],.23+.77*(.5-.5*Math.cos(t*6.28))];
   if(mode===3)return [brush,.22+.78*Math.abs(Math.cos((r*1.8-angle+t)*Math.PI))];
-  if(mode>=18) {
-    const px=k.x+k.w/2-(pulse?.x??model.width/2),py=k.row-(pulse?.y??3);
-    const distance=Math.hypot(px,py);
-    const age=pulse?(now-pulse.at)/1000*(.6+set('speed')/128):t*4%3;
-    const ring=Math.abs(distance-8*age);
-    let strength=mode===18?(distance<.65?1-age:0):
-      mode===19?1-distance/3-age*.68:1-ring/1.6;
-    if(mode===20 && Math.abs(px)>.55 && Math.abs(py)>.1)strength=0;
-    return strength>0?[mode===21?hue(distance/9):brush,Math.max(.1,strength)]:[null,1];
-  }
   if(mode===17)return [[103,255],Math.max(.07,1-((y-2*t+k.col*.381)%1+1)%1*2)];
   if(mode===16)return [preview(k),1];
   if(mode===14 || mode===15) {
@@ -306,12 +306,12 @@ function animated(k,t,now) {
 setInterval(()=>{
   if(paused || !connected || working || document.hidden || $('motion').hidden || document.querySelector('dialog[open]'))return;
   const now=performance.now(),t=now/1000*(.04+set('speed')/500);
+  if(layered()){showAnimation(now);return}
   const caps=$('board').children;
   model.keys.forEach((k,i)=>{
-    const [color,strength]=animated(k,t,now);
+    const [color,strength]=animated(k,t);
     if(!caps[i])return;
     tint(caps[i],color);
     caps[i].style.opacity=.25+.75*strength;
   });
 },66);
-connect(true);

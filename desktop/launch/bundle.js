@@ -18,7 +18,7 @@ const put=(f,content)=>{
 };
 for (const file of ['LICENSE','docs/icon.png','Sources/OwnEffects.swift','Sources/KeychronModels.swift',
   'desktop/README.md','desktop/public','desktop/main.js','desktop/models.js','desktop/network.js',
-  'desktop/keyboard.js','desktop/profiles.js','desktop/battery.js','desktop/test.js','desktop/test-device.js','desktop/package.json',
+  'desktop/keyboard.js','desktop/live.js','desktop/profiles.js','desktop/battery.js','desktop/test.js','desktop/test-device.js','desktop/package.json',
   'desktop/node_modules/pkg-prebuilds']) copy(file);
 const binding=win?'HID-win32-x64':mac?'HID-'+platform:'HID_hidraw-'+platform;
 for(const file of ['binding-options.js','nodehid.js','package.json','LICENSE-bsd.txt','prebuilds/'+binding])
@@ -34,6 +34,7 @@ if (win) {
   put('app/keyglow.ico',Buffer.concat([dir,png]));
   const compiler=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
   execFileSync(compiler,['/nologo','/target:winexe','/platform:x64','/reference:System.Windows.Forms.dll',
+    '/reference:System.Drawing.dll','/reference:Microsoft.CSharp.dll','/codepage:65001',
     '/win32icon:'+path.join(app,'keyglow.ico'),'/out:'+path.join(pkg,'KeyGlow RGB.exe'),path.join(__dirname,'Windows.cs')],{stdio:'inherit'});
 } else if(mac) {
   fs.copyFileSync(path.join(root,'Resources/AppIcon.icns'),path.join(pkg,'Contents/Resources/AppIcon.icns'));

@@ -4,11 +4,13 @@
 
 Control a Keychron Ultra 8K keyboard on **Windows, macOS or Linux**. Use a cable or the 2.4 GHz receiver. An optional Tailscale connection lets another computer change the lights while the receiver stays where it is.
 
-The [shared panel](desktop/README.md) reads the current colors and brightness from the keyboard. Choose a solid color, breathing, a rainbow, individual key colors, any of the 15 animations, or a built-in press effect. Try changes live, then choose **Save to keyboard** to keep them. You can also change the idle timer.
+The [shared panel](desktop/README.md) has separate **Keys** and **When pressed** controls. For example, choose **Solid** with a blue background and **Glow** with a white press color. **Breathe** has independent low and high brightness limits and a separate speed control. Set a rainbow to drift or hold still, paint individual keys, or choose one of 15 keyboard animations.
 
 Use **Profiles** to try presets, name your own looks, export them and set a daily schedule. **Zones** lets two groups of keys run different effects. The arrows above the keyboard undo and redo lighting edits. **Keyboard tools** includes a key test plus local Q1 Ultra 8K ANSI controls for USB and receiver polling rates, switch debounce and deep sleep.
 
-The shared panel uses the same keyboard layouts and animation catalog as the original Mac app. Press effects run on the keyboard. The key tester responds only while its dialog has focus and clears its highlights when closed. The original Mac app below remains available for Razer controls, battery reporting over Bluetooth and custom effects layered over the background, including Sweep. Run only one controller at a time on the computer holding the receiver.
+Keep KeyGlow running on the computer holding the receiver for custom press effects, precise breathing limits and rainbow drift. **Save base to keyboard** stores the closest effect the keyboard can play alone. Use **Profiles** for the full combination. Custom reactions use switch positions locally while selected. KeyGlow does not save or forward keypresses. The separate key tester clears its highlights when closed.
+
+The shared panel uses the original Mac app’s layouts and animation catalog. The native Mac menu bar app below remains available, including its Razer controls. Run only one controller at a time on the computer holding the receiver.
 
 **Hardware checks** cover the Q1 Ultra 8K ANSI with the Ultra-Link receiver on Windows and the original Mac app. Other Ultra 8K models have generated layouts. Automated checks on hosted machines are separate from tests with a physical keyboard.
 

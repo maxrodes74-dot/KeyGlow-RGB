@@ -92,6 +92,99 @@ function sample() {
   return {pid:q1.pid,level:175,mode:24,speed:80,type:0,color:[155,255],layers:[layer,layer.slice()],
     colors:Array(246).fill(200),regions:Array(82).fill(0),idle:600,sleep:7200,transport:'USB'};
 }
+const L=require('./public/layers');
+const live=require('./live');
+test('A switch on either side of a row maps to the corresponding light',()=>{
+  const {switches}=require('./keyboard');
+  const pressed=switches(q1,(...packet)=>{
+    assert.deepEqual(packet,[2,3,0]);
+    assert(permitted(packet));
+    return [0,0,0,0,0,4,2,0,0,0,0,0];
+  });
+  assert.deepEqual([...pressed].sort(),[32,54]);
+  for(const p of [[2,3],[2,3,1],[2,3,0,0],[2,4,0]])assert(!permitted(p));
+});
+test('Solid stays lit under Glow. A held key triggers once, then fades to the original color',()=>{
+  const down=new Set(),sent=[];
+  const s=live.resting(q1,sample(),{...L.defaults,press:'glow'});
+  const before=structuredClone(s);
+  const player=new live.Player({model:q1,pressed:()=>new Set(down),ask:(...args)=>sent.push(args)},s,0);
+  player.step(0);
+  assert.equal(sent.length,0);
+  down.add(32);player.step(20);
+  assert.equal(player.colors[32*3+1],0);
+  assert.equal(player.colors[81*3+1],255);
+  assert.deepEqual(s,before);
+  player.step(2000);
+  assert.deepEqual(player.colors,s.colors);
+  player.step(2030);assert.equal(player.events.length,0);
+  down.clear();player.step(2050);down.add(32);player.step(2080);
+  assert.equal(player.events.length,1);
+  assert(sent.length>0 && sent.every(p=>permitted(p)&&p.length<=32));
+  assert.equal(live.fallback(s).mode,1);
+});
+test('Breathe respects both brightness limits and speed independently of the press effect',()=>{
+  for(const pace of [0,40,100]){
+    const s={...L.defaults,base:2,low:25,high:68,pace,press:'glow'};
+    const period=L.period(s);
+    assert.equal(period,9-pace*.075);
+    assert.equal(L.scale(s,0),.25);
+    assert.equal(L.scale(s,period/2),.68);
+    assert.equal(L.scale(s,period),.25);
+    assert.equal(L.scale({...s,base:1},0),1);
+    const level=live.fallback(live.resting(q1,sample(),s)).level;
+    assert.equal(level,Math.round(sample().level*.68));
+  }
+  for(const patch of [{high:101},{low:-1},{low:97},{size:1.5},{ink:[0]},{press:'bad'},{palette:'bad'}])
+    assert.throws(()=>L.check({...L.defaults,...patch}));
+});
+test('Press effects can overlay painted keys. Drift can stop and soft fade is native only on dark keys',()=>{
+  const paint=Array(q1.count).fill([43,200]);paint[31]=null;
+  for(const press of ['tap','glow','ripple','sweep','cross']){
+    const s={...L.defaults,press,base:24};
+    const event=L.hit(s,q1.keys.find(k=>k.led===32),0);
+    const picture=L.frame(s,q1,paint,[event],0);
+    assert.deepEqual(picture.colors[32],[0,0]);
+    assert.deepEqual(L.frame(s,q1,paint,[event],5).colors,paint);
+  }
+  const soft={...L.defaults,base:0,press:'glow',soft:true};
+  assert.equal(live.resting(q1,sample(),soft).mode,19);
+  assert(!L.reacts(soft));assert(L.reacts({...soft,base:1}));
+  const rainbow={...L.defaults,base:5};
+  const pulse={...L.defaults,base:24,paintPulse:true,pace:40};
+  const steady=live.resting(q1,sample(),pulse,paint);
+  const saved=live.fallback(steady);
+  assert.equal(steady.type,0);assert.equal(saved.type,1);
+  assert.equal(saved.layers[0][3],44);
+  delete saved.look;
+  assert.equal(L.infer(saved).paintPulse,true);
+  assert(Math.abs(L.period(L.infer(saved))-6)<.1);
+  assert.deepEqual(L.frame(rainbow,q1,[],[],0),L.frame(rainbow,q1,[],[],2));
+  assert.notDeepEqual(L.frame({...rainbow,drift:40},q1,[],[],1),L.frame(rainbow,q1,[],[],1));
+});
+test('Profile, undo, redo and restart keep both layers without saving individual presses',async t=>{
+  const board=require('./keyboard'),{operate}=require('./main');
+  let current=sample();
+  t.mock.method(board,'open',()=>({model:q1,close(){},ask(){},pressed:()=>new Set()}));
+  t.mock.method(board,'read',()=>structuredClone(current));
+  t.mock.method(board,'restore',(_b,v)=>{current={...current,...v};delete current.look});
+  t.after(()=>{live.stop();live.show(null,{});live.remember(null)});
+  const cmd=(action,params={})=>operate({pid:q1.pid,action,...params});
+  const look={...L.defaults,base:2,low:16,high:72,press:'glow',palette:'cycle'};
+  const initial=await cmd('look',{look});
+  assert((await cmd('tryPress',{led:32})).played);
+  const stored=await cmd('store',{name:'Layers'});
+  assert.deepEqual(stored.state,initial.state);
+  const id=stored.profiles[0].id;
+  await cmd('look',{look:{...L.defaults,base:1}});
+  assert.deepEqual((await cmd('undo')).state.look,look);
+  assert.equal((await cmd('redo')).state.look.base,1);
+  assert.deepEqual((await cmd('load',{id})).state.look,look);
+  live.quit();assert.equal(current.mode,2);
+  live.resume();assert(live.running());
+  assert.deepEqual((await cmd('read')).state.look,look);
+  await cmd('remove',{id});
+});
 test('Profiles contain lighting only and reject invalid effect IDs, timing, colors and maps',()=>{
   const profiles=require('./profiles');
   const input=sample();

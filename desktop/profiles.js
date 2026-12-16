@@ -7,8 +7,10 @@ const {isDeepStrictEqual:equal}=require('node:util');
 const board=require('./keyboard');
 const history=new Map();
 
-function lighting({pid,mode,level,speed,type,color,colors,regions,layers}) {
-  return {pid,mode,level,speed,type,color,colors,regions,layers};
+function lighting({pid,mode,level,speed,type,color,colors,regions,layers,look}) {
+  const value={pid,mode,level,speed,type,color,colors,regions,layers};
+  if(look)value.look=require('./public/layers').check(look);
+  return value;
 }
 function check(value,model) {
   const byte=n=>Number.isInteger(n) && n>=0 && n<=255;
@@ -28,7 +30,13 @@ function check(value,model) {
      !bytes(value.regions,model.count) || !value.regions.every(v=>v<2) ||
      !Array.isArray(value.layers) || value.layers.length!==2 || !value.layers.every(validLayer))
     throw Error('This lighting profile is invalid or belongs to a different keyboard.');
-  return lighting(value);
+  const checked=lighting(value);
+  if(checked.look){
+    const {resting}=require('./live');
+    const keys=checked.regions.map((r,i)=>r?null:checked.colors.slice(i*3,i*3+2));
+    return resting(model,checked,checked.look,keys);
+  }
+  return checked;
 }
 function metadata(id) {
   const file=path.join(configDir,'profiles-'+id+'.json');
@@ -83,6 +91,7 @@ function run(b,cmd,data,before) {
   try {
     board.restore(b,value);
     const after=board.read(b);
+    if(value.look)after.look=value.look;
     const actual=lighting(after);
     if(Math.abs(actual.level-value.level)<=3)actual.level=value.level;
     // In mixed mode the firmware mirrors the active slot into the global controls.

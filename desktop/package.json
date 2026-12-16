@@ -8,7 +8,7 @@
     "node-hid": "3.4.0"
   },
   "scripts": {
-    "test": "node --check public/app.js && node --check public/studio.js && node --test test.js",
+    "test": "node --check public/app.js && node --check public/studio.js && node --check public/controls.js && node --check public/layers.js && node --test test.js",
     "start": "node main.js"
   },
   "engines": {

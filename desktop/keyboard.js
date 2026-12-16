@@ -11,7 +11,9 @@ function devices() {
 }
 
 // Only this module constructs reports. No endpoint accepts raw HID bytes.
-function permitted([a,b,c]) {
+function permitted(packet) {
+  const [a,b,c]=packet;
+  if(a===2)return b===3 && c===0 && packet.length===3;
   if (a === 0xa8) return [2,5,6,7,8,9,10,12,13,14,15].includes(b);
   if (a === 0xa7) return [5,6,11,12,13,14].includes(b);
   return b === 3 && (a === 9 || ([7,8].includes(a) && [1,2,3,4].includes(c)));
@@ -47,6 +49,17 @@ function identify(pid, ask) {
   if (!found) fail('The light positions do not match a supported keyboard. Try its cable.');
   return found;
 }
+// Switch-test replies use a big-endian bit mask in each row.
+function switches(model,ask){
+  const width=Math.ceil(model.cols/8);
+  if(width*model.rows>28)throw Error('Switch positions are unavailable for this layout.');
+  const bits=ask(2,3,0),lit=new Set();
+  for(const k of model.keys) {
+    const index=(k.row+1)*width-1-Math.floor(k.col/8);
+    if(bits[index] & (1<<(k.col%8)))lit.add(k.led);
+  }
+  return lit;
+}
 function open() {
   const found = devices();
   if (!found.length) fail('Connect the Keychron cable or 2.4 GHz receiver and wake the keyboard.');
@@ -60,7 +73,10 @@ function open() {
   const ask = (...args) => request(handle,args);
   try {
     const model = identify(device.productId, ask);
-    return {model, ask, transport:device.productId === RECEIVER ? '2.4 GHz' : 'USB', close:()=>handle.close()};
+    // Keychron's switch-test report contains physical switches, independent of the OS layout.
+    // This is consumed only by the local renderer while a reaction is selected.
+    const pressed=()=>switches(model,ask);
+    return {model, ask, pressed, transport:device.productId === RECEIVER ? '2.4 GHz' : 'USB', close:()=>handle.close()};
   } catch(e) {handle.close();throw e}
 }
 const byte = n => Number.isInteger(n) && n >= 0 && n <= 255;
@@ -194,4 +210,4 @@ function tuning(b,cmd) {
   if(fields.some(k=>result[k]!==cmd[k]))fail('The keyboard did not confirm these settings.');
   return result;
 }
-module.exports = {devices, open, read, change, restore, validate, permitted, identify, tuning};
+module.exports = {devices, open, read, change, restore, validate, permitted, identify, tuning, switches};

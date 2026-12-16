@@ -18,13 +18,18 @@ On Linux the current desktop user needs read and write access to the keyboard’
 
 ## Choose a look
 
-- Open **Paint**, choose a color, and click or drag on the keyboard. **Fill** covers every key. **Erase** leaves a key dark until pressed. A single brightness setting applies to all keys.
-- **On press** offers Tap, Glow, Cross, Rainbow ripple and Ripple. These effects run on the keyboard. They replace the background. For a combination, use Paint and choose a reaction for the dark keys.
-- **Rainbow** runs the Wave animation. **Effects** lists the other 14 animations.
-- **Save to keyboard** stores the current lighting. The idle timer changes when selected. The circular arrow reads the current settings again.
+- Choose a background under **Keys**. For a steady color with a flash of light as you type, choose **Solid** and set the color. Under **When pressed**, select **Glow** and choose a different press color. **Try it** sends a sample press to the lights. You can also choose **Solid + Glow** in **Profiles**.
+- **When pressed** also offers Tap, Ripple, Sweep and Cross. Pick one color, cycle through colors or randomize them. Use **Fine-tune** to adjust the size, duration or travel speed where applicable. **Nothing** leaves just the background. With **Off**, a reaction can still light dark keys. **Soft fade** uses a built-in reaction with fewer adjustments.
+- Under **Breathe**, drag the two ends of **Brightness range** to set the minimum and maximum as percentages of the main brightness. **Speed** shows seconds for one full cycle. A shorter time means faster breathing.
+- **Rainbow** can stay still or drift. **Effects** lists all 15 built-in animations. These and **Zones** run independently on the keyboard and do not support a second layer of custom reactions.
+- Open **Paint**, choose a color, and click or drag on the keyboard. **Fill** covers every key. **Clear** removes all paint. **Erase** leaves a key dark until pressed. The keyboard uses one overall brightness for all keys.
+- **Save to keyboard** stores a built-in look. **Save base to keyboard** stores the closest effect the keyboard can play on its own. Keep KeyGlow running on the computer holding the receiver for precise breathing limits, drift and layered reactions. Quitting switches to a built-in look. **Profiles** keeps all your settings together. The idle timer changes when selected.
 - Use **Key groups** in Paint to color WASD, arrows, modifiers or a row together. Choose two colors and apply a gradient. In **Zones**, select A or B, then drag over keys or assign a group. A dashed border identifies B. Set up to five timed effects for each zone and choose **Apply zones**. Changes to a zone are drafts until applied.
 - **Undo** and **Redo** keep up to 40 lighting changes while the controller runs. Ctrl+Z and Ctrl+Shift+Z also work, or use Command on a Mac. Save again to make a restored look permanent.
-- The preview is an illustration. Click a key in the On press preview to show where the reaction starts. The original Swift app supports Razer devices and additional software-driven reactions, including Sweep and overlays.
+
+For custom press effects the controller reads the keyboard’s switch positions directly, only while the effect is active. It uses them locally to light the keys. It does not record typed text, put keypresses into profiles, or send switch positions to other computers. The panel shows an illustration. Clicking a key outside Paint or Zones tests the reaction. A keyboard-controlled soft fade can only be simulated in the panel.
+
+On Windows, click the KeyGlow tray icon to open the controls. Right-click for **Quit KeyGlow RGB**, **Show battery in tray** or **Open at login**. The last option asks before adding or removing a shortcut in your own Startup folder. It starts the controller in the tray. Battery readings require Bluetooth information from the operating system.
 
 ## Profiles and scheduling
 

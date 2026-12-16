@@ -101,7 +101,7 @@ final class RazerBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, 
                 self.connectWaiters.append(cont)
                 guard self.connectWaiters.count == 1 else { return }   // an attempt is already under way
                 let item = DispatchWorkItem { [weak self] in
-                    self?.finishConnect(RGBError("Could not reach the keyboard. Check it is on and connected over Bluetooth, and that RzerRGB is allowed to use Bluetooth.", retryable: true))
+                    self?.finishConnect(RGBError("Could not reach the keyboard. Check it is on and connected over Bluetooth, and that KeyGlow RGB is allowed to use Bluetooth.", retryable: true))
                 }
                 self.connectTimeout = item
                 self.queue.asyncAfter(deadline: .now() + timeout, execute: item)
@@ -165,7 +165,7 @@ final class RazerBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate, 
             candidates = Array(ranked.dropFirst())
             attach(target)
         case .unauthorized:
-            finishConnect(RGBError("Bluetooth permission was denied. Allow RzerRGB under System Settings > Privacy & Security > Bluetooth."))
+            finishConnect(RGBError("Bluetooth permission was denied. Allow KeyGlow RGB under System Settings > Privacy & Security > Bluetooth."))
         case .poweredOff:
             finishConnect(RGBError("Bluetooth is turned off."))
         case .unsupported:

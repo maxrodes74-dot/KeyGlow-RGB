@@ -37,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
 <key>CFBundleName</key><string>RzerRGB</string>
-<key>CFBundleDisplayName</key><string>RzerRGB</string>
+<key>CFBundleDisplayName</key><string>KeyGlow RGB</string>
 <key>CFBundleExecutable</key><string>RzerRGB</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -48,7 +48,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSBluetoothAlwaysUsageDescription</key><string>RzerRGB reads your keyboard's battery level over Bluetooth, and controls Razer keyboards that way.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>KeyGlow RGB reads your keyboard's battery level over Bluetooth, and controls Razer keyboards that way.</string>
 </dict></plist>
 PLIST
 

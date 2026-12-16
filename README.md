@@ -1,6 +1,18 @@
 <p align="center"><img src="docs/icon.png" width="128" alt=""></p>
 
-# RzerRGB
+# KeyGlow RGB
+
+Control a Keychron Ultra 8K keyboard on **Windows, macOS or Linux**. Use a cable or the 2.4 GHz receiver. An optional Tailscale connection lets another computer change the lights while the receiver stays where it is.
+
+The [shared panel](desktop/README.md) reads the current colors and brightness from the keyboard. Choose a solid color, breathing, a rainbow, individual key colors, any of the 15 animations, or a built-in press effect. Try changes live, then choose **Save to keyboard** to keep them. You can also change the idle timer.
+
+The shared panel uses the same keyboard layouts and animation catalog as the original Mac app. It uses the keyboard’s own press effects and never reads keystrokes. The original Mac app below remains available for Razer controls, battery reporting over Bluetooth and custom effects layered over the background, including Sweep. Run only one controller at a time on the computer holding the receiver.
+
+**Hardware checks** cover the Q1 Ultra 8K ANSI with the Ultra-Link receiver on Windows and the original Mac app. Other Ultra 8K models have generated layouts. Automated checks on hosted machines are separate from tests with a physical keyboard.
+
+---
+
+## Original Mac menu bar app
 
 **Control your keyboard's lights from the Mac menu bar, without the vendor's software.**
 
@@ -44,7 +56,7 @@ Two things keep that safe and honest:
 - The little keyboard in the panel is drawn from the firmware's light positions, so on these models
   a wide key can look slightly out of place. The lighting itself does not depend on that picture.
 
-If you have one of these keyboards, please [open an issue](https://github.com/maxrodes74-dot/RzerRGB/issues)
+If you have one of these keyboards, please [open an issue](https://github.com/maxrodes74-dot/KeyGlow-RGB/issues)
 and say how it went: which model, and whether the right keys light up.
 
 **Keychron keyboards on Bluetooth.** Keychron's firmware accepts lighting commands over the cable and
@@ -60,7 +72,7 @@ You need a Mac on macOS 13 or later. Apple silicon and Intel both work.
 
 ### Download
 
-1. Download `RzerRGB-x.y.z.zip` from the [latest release](https://github.com/maxrodes74-dot/RzerRGB/releases/latest).
+1. Download `RzerRGB-x.y.z.zip` from the [original Mac release](https://github.com/maxrodes74-dot/KeyGlow-RGB/releases/tag/v1.2.0).
 2. Unzip it and drag `RzerRGB.app` to your Applications folder.
 3. Open it. The app is not notarized by Apple, so the first time macOS refuses to open it.
    Go to **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
@@ -71,8 +83,8 @@ You need a Mac on macOS 13 or later. Apple silicon and Intel both work.
 An app built on your own Mac opens without that warning.
 
 ```bash
-git clone https://github.com/maxrodes74-dot/RzerRGB.git
-cd RzerRGB
+git clone https://github.com/maxrodes74-dot/KeyGlow-RGB.git
+cd KeyGlow-RGB
 ./install.sh
 ```
 
@@ -147,7 +159,7 @@ the panel shows a charging bolt on the cable and no number.
 | "The Keychron is not connected" | Plug in its cable or its 2.4 GHz receiver. Bluetooth alone cannot carry lighting commands. |
 | No battery number on a Keychron | The level only arrives over Bluetooth. See [Battery](#battery). |
 | The app says it does not know your Keychron | It is outside the Ultra 8K series, which runs different firmware. |
-| A wrong key lights up, or the count of lights is refused | Please [open an issue](https://github.com/maxrodes74-dot/RzerRGB/issues) with your keyboard's exact model. |
+| A wrong key lights up, or the count of lights is refused | Please [open an issue](https://github.com/maxrodes74-dot/KeyGlow-RGB/issues) with your keyboard's exact model. |
 
 ## The `rgb` command
 

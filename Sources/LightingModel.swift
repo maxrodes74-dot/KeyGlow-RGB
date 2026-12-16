@@ -523,7 +523,7 @@ final class LightingModel: ObservableObject {
         let pressed = !look.reactsToPresses ? "nothing"
             : "\(look.reaction.title.lowercased()) (\(look.colorMode == .fixed ? look.reactionColor.hexString : "random colors")\(look.isSoft ? ", soft" : ""))"
         var out = "keys: \(keys), when pressed: \(pressed)\n"
-        if needsKeyAccess { out += "macOS has not allowed RzerRGB to see key presses yet: System Settings > Privacy & Security > Input Monitoring.\n" }
+        if needsKeyAccess { out += "macOS has not allowed KeyGlow RGB to see key presses yet: System Settings > Privacy & Security > Input Monitoring.\n" }
         if look.baseIsMoving {
             let before = engine.framesSent
             try? await Task.sleep(nanoseconds: 2_000_000_000)

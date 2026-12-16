@@ -48,7 +48,7 @@ struct MenuBarLabel: View {
             Image(systemName: "keyboard")
             if let level = model.menuBarBattery { Text(level) }
         }
-        .accessibilityLabel(model.battery.map { "RzerRGB, keyboard battery \($0) percent" } ?? "RzerRGB")
+        .accessibilityLabel(model.battery.map { "KeyGlow RGB, keyboard battery \($0) percent" } ?? "KeyGlow RGB")
     }
 }
 
@@ -123,7 +123,7 @@ struct PanelView: View {
     private var lighting: some View {
         VStack(alignment: .leading, spacing: 14) {
             if model.needsKeyAccess {
-                banner("hand.raised.fill", "Allow RzerRGB to see key presses", button: "Open Settings") {
+                banner("hand.raised.fill", "Allow KeyGlow RGB to see key presses", button: "Open Settings") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") { NSWorkspace.shared.open(url) }
                     model.retryKeyAccess()
                 }
@@ -152,7 +152,7 @@ struct PanelView: View {
                     .opacity(model.transport.isEmpty ? 0.5 : 1)
                     .help(model.transport.isEmpty ? "Not connected" : "Connected by \(model.transport)")
             }
-            Text(model.noKeyboard ? "RzerRGB" : model.deviceName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            Text(model.noKeyboard ? "KeyGlow RGB" : model.deviceName).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             Spacer()
             if !model.noKeyboard {
                 BatteryBadge(level: model.battery, onCable: model.onCable, low: model.batteryIsLow, bluetoothOnly: model.batteryNeedsBluetooth)

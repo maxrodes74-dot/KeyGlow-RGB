@@ -91,7 +91,7 @@ final class KeychronKeyboard: KeyboardControl {
         checkedSession = link.session
         guard count != ledCount || (link.isReceiver && KeychronModel.remembered == nil) else { return }
         guard link.isReceiver else {
-            throw RGBError("This \(model.name) reports \(count) lights where RzerRGB expects \(ledCount), so it is not drawing on it. Please report this with the keyboard's exact model.")
+            throw RGBError("This \(model.name) reports \(count) lights where KeyGlow RGB expects \(ledCount), so it is not drawing on it. Please report this with the keyboard's exact model.")
         }
         // Behind the receiver: the keyboard's own map of lights says which model it is.
         var candidates = KeychronModel.generated.filter { $0.lights == count }
@@ -498,7 +498,7 @@ final class UnreachableKeyboard: KeyboardControl {
         reason: "The Keychron is not connected. Plug in its cable or its 2.4 GHz receiver.")
 
     static func unsupported(_ model: String) -> UnreachableKeyboard {
-        UnreachableKeyboard(name: model, transport: "USB", reason: "RzerRGB does not know the lights of the \(model). Of Keychron's keyboards it supports the Ultra 8K series.")
+        UnreachableKeyboard(name: model, transport: "USB", reason: "KeyGlow RGB does not know the lights of the \(model). Of Keychron's keyboards it supports the Ultra 8K series.")
     }
 
     private let reason: RGBError

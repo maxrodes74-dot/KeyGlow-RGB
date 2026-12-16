@@ -80,7 +80,7 @@ final class BluetoothBattery: NSObject, CBCentralManagerDelegate, CBPeripheralDe
     private func look(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn: break
-        case .unauthorized: return fallBack("RzerRGB is not allowed to use Bluetooth: System Settings > Privacy & Security > Bluetooth")
+        case .unauthorized: return fallBack("KeyGlow RGB is not allowed to use Bluetooth: System Settings > Privacy & Security > Bluetooth")
         case .poweredOff: return fallBack("Bluetooth is turned off")
         case .unsupported: return fallBack("this Mac has no Bluetooth LE")
         default: return   // still starting up; macOS calls back

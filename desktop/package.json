@@ -1,0 +1,17 @@
+{
+  "name": "keyglow-rgb",
+  "version": "2.0.0",
+  "private": true,
+  "license": "MIT",
+  "main": "main.js",
+  "dependencies": {
+    "node-hid": "3.4.0"
+  },
+  "scripts": {
+    "test": "node --check public/app.js && node --test test.js",
+    "start": "node main.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

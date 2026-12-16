@@ -232,7 +232,8 @@ final class StudioEngine {
         let spare: Double
     }
 
-    private static let maxEvents = 24
+    // Allow the full 3.25 s fade to finish even during fast typing.
+    private static let maxEvents = 96
 
     var settings: StudioSettings {
         didSet { if settings != oldValue { changed() } }   // the next frame sends whatever now differs

@@ -57,8 +57,7 @@ class Player {
     this.level=state.level;
   }
   press(key,t){
-    this.events.push(L.hit(this.s,key,t,this.nextHue++));
-    if(this.events.length>24)this.events.shift();
+    L.addHit(this.events,L.hit(this.s,key,t,this.nextHue++));
     this.last=-Infinity;
   }
   draw(frame) {

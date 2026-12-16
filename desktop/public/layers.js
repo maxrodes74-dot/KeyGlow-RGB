@@ -72,6 +72,12 @@ const Layers=(()=>{
     const ink=s.palette==='fixed'?s.ink:[wrap(s.palette==='random'?Math.random()*256:cycle*28.16),255];
     return {x:k.x+k.w/2,y:k.row,spare:Math.max(0,k.w-1)/2,t,rgb:rgb(ink)};
   }
+  function addHit(events,event){
+    // Leave room for 3.25 s fades even at 20 hits per second, with a
+    // fixed ceiling for unusually large bursts of simultaneous input.
+    events.push(event);
+    if(events.length>96)events.shift();
+  }
   function weight(s,k,e,t) {
     const age=t-e.t,fade=Math.max(0,1-age/life(s));
     const dx=Math.abs(k.x+k.w/2-e.x),dy=Math.abs(k.row-e.y),distance=Math.hypot(dx,dy);
@@ -117,6 +123,6 @@ const Layers=(()=>{
     if(s.base===0)level=peak;
     return {colors,level};
   }
-  return {defaults,check,infer,breath,period,life,moving,native,reacts,scale,baseColor,hit,frame,color,rgb};
+  return {defaults,check,infer,breath,period,life,moving,native,reacts,scale,baseColor,hit,addHit,frame,color,rgb};
 })();
 if(typeof module!=='undefined')module.exports=Layers;

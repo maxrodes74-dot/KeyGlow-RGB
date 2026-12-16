@@ -95,7 +95,7 @@ function tryKey(k) {
   if(!k||working||look.press==='none')return;
   if(paused&&Layers.moving(look)){paused=false;motionLabel()}
   const t=(performance.now()-epoch)/1000;
-  mockHits.push(Layers.hit(look,k,t,cycleIndex++));
+  Layers.addHit(mockHits,Layers.hit(look,k,t,cycleIndex++));
   if(!Layers.native(look))send({action:'tryPress',led:k.led}).catch(e=>status(e.message,true));
 }
 function showAnimation(now){

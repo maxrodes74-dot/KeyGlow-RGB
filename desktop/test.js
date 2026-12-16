@@ -197,6 +197,24 @@ test('Solid stays lit under Glow. A held key triggers once, then fades to the or
   assert(sent.length>0 && sent.every(p=>permitted(p)&&p.length<=32));
   assert.equal(live.fallback(s).mode,1);
 });
+test('Overlapping presses do not cut a long Glow short during fast typing',()=>{
+  const s=live.resting(q1,sample(),{...L.defaults,tint:[133,255],ink:[0,255],press:'glow',size:51,duration:100});
+  const first=q1.keys.find(k=>k.id==='esc'),far=q1.keys.find(k=>k.id==='right');
+  const player=new live.Player({model:q1,ask(){},pressed:()=>new Set()},s,0);
+  player.press(first,0);
+  const original=player.events[0];
+  for(let i=1;i<=66;i++){
+    const t=i/20;
+    player.press(far,t);
+    player.step(t*1000);
+    const expected=L.frame(s.look,q1,[],[original],t).colors[first.led];
+    assert.deepEqual(player.colors.slice(first.led*3,first.led*3+2),expected);
+  }
+  assert(!player.events.includes(original));
+  player.step(6700);assert.deepEqual(player.colors,s.colors);
+  for(let i=0;i<200;i++)player.press(first,7);
+  assert.equal(player.events.length,96);
+});
 test('A receiver streams between I/O turns and cancels pending work on stop',async t=>{
   let reads=0;
   const s=live.resting(q1,sample(),{...L.defaults,press:'glow'});

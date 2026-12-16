@@ -259,9 +259,13 @@ final class BluetoothKeyboard: KeyboardControl {
             return rows
         }
         func change(_ index: Int) -> Int {
-            zip(rows[index], previous[index]).reduce(0) { sum, pair in
-                sum + abs(Int(pair.0.r) - Int(pair.1.r)) + abs(Int(pair.0.g) - Int(pair.1.g)) + abs(Int(pair.0.b) - Int(pair.1.b))
+            var sum = 0
+            for (current, old) in zip(rows[index], previous[index]) {
+                sum += abs(Int(current.r) - Int(old.r))
+                sum += abs(Int(current.g) - Int(old.g))
+                sum += abs(Int(current.b) - Int(old.b))
             }
+            return sum
         }
         // Every changed row goes out together, the most changed first, so the picture moves as one.
         // (Sending one row at a time and redrawing in between was tried: the user found it laggier.)

@@ -46,7 +46,10 @@
     <fieldset id="controls" disabled>
       <div class="row brightness"><label for="level"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Brightness</label>
         <input type="range" id="level" min="0" max="100"><output for="level" id="pct"></output></div>
-      <div class="row heading"><h3 id="keysTitle">Keys</h3><button id="motion" hidden>Pause preview</button></div>
+      <div class="row heading"><h3 id="keysTitle">Keys</h3>
+        <button id="motion" hidden>Pause preview</button>
+        <button id="resetZones" class="mini" aria-label="Reset zone edits" data-tip="Return to the last applied zones" hidden><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
+      </div>
       <nav id="modes" aria-label="Lighting style">
         <button data-mode="1"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>Solid</button>
         <button data-mode="2"><svg viewBox="0 0 24 24"><path d="M2 8h10a3 3 0 1 0-3-3M3 12h16a3 3 0 1 0-3-3M6 16h8a3 3 0 1 1-3 3"/></svg>Breathe</button>
@@ -57,12 +60,40 @@
       </nav>
       <div id="options">
         <section id="zones" hidden>
-          <div class="row"><label for="zone">Paint zone</label><select id="zone"><option value="0">A</option><option value="1">B</option></select>
-          <select id="zoneGroup" aria-label="Assign group"></select><button id="assign">Assign</button><button id="swap">Swap A / B</button></div>
-          <div class="row"><label for="slot">Sequence</label><select id="slot"></select><button id="addSlot">Add effect</button><button id="dropSlot">Remove</button></div>
-          <div class="row"><select aria-label="Zone effect" id="zoneEffect"></select><input type="color" id="zoneColor" aria-label="Zone color"><label for="zoneRate">Speed</label><input type="range" min="1" max="255" id="zoneRate">
-          <input type="number" min="1" max="600" id="seconds" aria-label="Effect duration"><span>sec</span></div>
-          <div class="row"><span id="zoneText"></span><button id="mix">Apply zones</button></div>
+          <div class="zoneChooser" role="group" aria-label="Active zone">
+            <button id="zoneA" class="zoneCard" aria-pressed="false"><i></i><b>Zone A</b><span></span><small></small></button>
+            <button id="swap" class="mini" aria-label="Swap zones" data-tip="Swap which keys belong to A and B"><svg viewBox="0 0 24 24"><path d="M3 8h18l-5-5m5 13H3l5 5"/></svg></button>
+            <button id="zoneB" class="zoneCard" aria-pressed="true"><i></i><b>Zone B</b><span></span><small></small></button>
+          </div>
+          <div class="row zoneToolbar">
+            <div class="buttonPair" role="group" aria-label="Zone tools">
+              <button class="mini" id="zonePen" aria-pressed="true" aria-label="Draw" data-tip="Click again to remove a key. Drag to add or remove a group."><svg viewBox="0 0 24 24"><path d="M3 21l1-5L17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20zM14 6l4 4M4 16l4 4"/></svg></button>
+              <button class="mini" id="zoneEraser" aria-pressed="false" aria-label="Erase" data-tip="Remove keys from this zone. You can also right-drag."><svg viewBox="0 0 24 24"><path d="M12 20H7l-4-4a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3zM7 9l9 8M12 20h10"/></svg></button>
+            </div>
+            <button class="mini" id="clearZone" aria-label="Clear zone"><svg viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
+            <div class="row groupTools">
+              <select id="zoneGroup" aria-label="Key group" data-tip="Choose a group to add or remove"></select>
+              <div class="buttonPair">
+                <button class="mini" id="assign" aria-label="Add group"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+                <button class="mini" id="unassign" aria-label="Remove group"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="row zoneLine">
+            <select aria-label="Zone effect" id="zoneEffect" data-tip="Choose the effect for this step"></select>
+            <div id="zoneTint" class="row">
+              <input type="range" class="spectrum" id="zoneHue" min="0" max="271" aria-label="Zone color strip">
+              <input type="color" id="zoneColor" aria-label="Zone color" data-tip="Choose a custom color">
+              <input id="zoneHex" aria-label="Zone hex color" maxlength="7" spellcheck="false" data-tip="Enter a six-digit color">
+            </div>
+            <div id="zoneSpeed" class="row"><label for="zoneRate">Speed</label><input type="range" min="1" max="255" id="zoneRate"><output for="zoneRate" id="zonePercent"></output></div>
+          </div>
+          <div id="sequence" class="row">
+            <div id="slots" role="group" aria-label="Sequence"></div>
+            <button id="addSlot" class="mini" aria-label="Add effect" data-tip="Add another effect to play in sequence"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+            <button id="dropSlot" class="mini" aria-label="Remove effect" data-tip="Remove this step"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+            <label id="zoneTime"><input type="number" min="0.1" step="0.1" max="3600" id="seconds" aria-label="Effect duration" data-tip="Seconds before the next effect">s</label>
+          </div>
         </section>
         <div class="row" id="listRow" hidden><label id="listLabel" for="list">Animation</label><select id="list"></select><span id="about"></span></div>
         <div class="row" id="colors" hidden>
@@ -90,7 +121,6 @@
           <output id="rangeText" for="low high"></output>
         </div>
         <div class="row" id="speedRow" hidden><label for="speed" id="speedLabel">Speed</label><input id="speed" type="range" min="1" max="255"><output for="speed" id="rate"></output></div>
-        <div id="hint"></div>
       </div>
       <section id="pressPanel">
         <div class="row heading"><h3>When pressed</h3>
@@ -122,6 +152,7 @@
       <p id="independent" hidden>Choose Solid, Breathe, Rainbow, Paint or Off to add a press effect.</p>
       <footer>
         <label for="idle">Lights off after</label><select id="idle"></select>
+        <button id="mix" data-tip="Apply this draft to the keyboard without saving it permanently" hidden>Apply zones</button>
         <button id="save">Save to keyboard</button>
       </footer>
     </fieldset>
@@ -177,7 +208,9 @@
   <p id="address"></p>
   <footer><button id="quit">Quit KeyGlow RGB</button><button id="pair">Save sharing</button></footer>
 </dialog>
+<div id="tip" role="tooltip" hidden></div>
 <script src="/layers.js"></script>
+<script src="/zones.js"></script>
 <script src="/app.js"></script>
 <script src="/studio.js"></script>
 <script src="/controls.js"></script>

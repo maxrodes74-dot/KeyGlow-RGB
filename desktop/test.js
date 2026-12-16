@@ -110,6 +110,64 @@ function sample() {
 }
 const L=require('./public/layers');
 const live=require('./live');
+const Z=require('./public/zones');
+test('Zones opens without recoloring any keys and restores the exact starting Glow after clearing B',()=>{
+  const look={...L.defaults,tint:[133,255],ink:[252,210],press:'glow',duration:100,size:51};
+  const source=live.resting(q1,sample(),look);
+  const z=new Z.Editor(source);
+  assert.deepEqual(z.value.layers[0].slice(0,3),[1,...look.tint]);
+  assert.deepEqual(z.value.layers[1].slice(0,3),[1,...look.ink]);
+  assert.equal(z.value.regions.filter(Boolean).length,0);
+  z.group([32,46,47,48]);
+  assert.equal(require('./profiles').check(z.picture(182),q1).regions.filter(Boolean).length,4);
+  assert.equal(z.picture(182).look,undefined);
+  z.accept();
+  assert.equal(z.dirty,false);
+  z.group([32,46,47,48],true);
+  assert.deepEqual(z.picture(183),{...source,level:183});
+  assert(z.moveHistory(false));assert.equal(z.dirty,false);
+  assert(z.moveHistory(true));assert.equal(z.dirty,true);
+  z.reset();assert.equal(z.dirty,false);
+  assert.equal(source.regions.some(Boolean),false);
+});
+test('Dragging adds or subtracts a whole stroke, with no duplicate edits, even on the way back',()=>{
+  const z=new Z.Editor(sample());
+  const trace=(from,to)=>Z.trace({x:from,y:0},{x:to,y:0},.2,x=>z.visit(Math.floor(x)));
+  z.start(1);trace(1.5,5.5);trace(5.5,2.5);z.finish();
+  assert.deepEqual(z.value.regions.slice(0,7),[0,1,1,1,1,1,0]);
+  assert.equal(z.undo.length,1);
+  z.start(2);trace(2.5,8.5);z.finish(true);
+  assert.equal(z.undo.length,1);assert.equal(z.value.regions[5],1);
+  z.start(5);trace(5.5,3.5);z.finish();
+  assert.deepEqual(z.value.regions.slice(0,7),[0,1,1,0,0,0,0]);
+  z.start(0,true);trace(.5,5.5);z.finish();
+  assert(!z.dirty);
+  z.moveHistory(false);assert(z.redo.length);
+  z.swap();assert(!z.redo.length);
+  z.side=0;z.erasing=true;z.start(1);z.finish();
+  assert.equal(z.value.regions[1],1);
+});
+test('Single zones, five timed steps and a painted surface with dark keys round trip',()=>{
+  const keys=q1.keys.map((_,i)=>i===4?null:[53,205]);
+  const source=live.resting(q1,sample(),{...L.defaults,base:24,dark:19},keys);
+  const z=new Z.Editor(source);
+  assert.equal(z.value.regions[4],1);
+  assert.deepEqual(z.value.colors,source.colors);
+  const check=()=>require('./profiles').check(z.picture(180),q1);
+  const all=q1.keys.map(k=>k.led);
+  z.group(all);
+  assert.equal(check().mode,19);
+  assert.equal(check().regions.some(Boolean),false);
+  const sequence=[.1,1,2.5,300,3600].map((seconds,i)=>Z.step(i+1,[145,255],120,seconds));
+  assert(z.replace(sequence,4));
+  assert(!z.replace([...sequence,sequence[0]],5));
+  assert.equal(z.slot,4);
+  assert.deepEqual(Z.steps(check().layers[0]).map(Z.duration),[.1,1,2.5,300,3600]);
+  assert.equal(check().mode,24);
+  assert.equal(Z.isSplit(check()),true);
+  z.group([0,1],true);
+  assert.deepEqual(new Z.Editor(check()).value,check());
+});
 test('A switch on either side of a row maps to the corresponding light',()=>{
   const {switches}=require('./keyboard');
   const pressed=switches(q1,(...packet)=>{
@@ -138,6 +196,29 @@ test('Solid stays lit under Glow. A held key triggers once, then fades to the or
   assert.equal(player.events.length,1);
   assert(sent.length>0 && sent.every(p=>permitted(p)&&p.length<=32));
   assert.equal(live.fallback(s).mode,1);
+});
+test('A receiver streams between I/O turns and cancels pending work on stop',async t=>{
+  let reads=0;
+  const s=live.resting(q1,sample(),{...L.defaults,press:'glow'});
+  t.after(()=>{live.stop();live.show(null,{})});
+  live.show({model:q1,transport:'2.4 GHz',pressed(){reads++;return new Set()},ask(){},close(){}},s);
+  const turn=()=>new Promise(resolve=>setImmediate(resolve));
+  for(let i=0;i<5;i++)await turn();
+  assert(reads>=6);
+  live.stop();
+  const count=reads;
+  await turn();assert.equal(count,reads);
+});
+test('Glow writes only changed spans, even across old nine-key boundaries',()=>{
+  const sent=[];
+  const s=live.resting(q1,sample(),{...L.defaults,press:'glow'});
+  const player=new live.Player({model:q1,ask:(...p)=>sent.push(p)},s,0);
+  const colors=Array(q1.count).fill(s.look.tint);
+  colors[8]=colors[9]=[37,170];colors[81]=[2,255];
+  player.draw({level:1,colors});
+  assert.deepEqual(sent,[[168,10,8,2,37,170,255,37,170,255],[168,10,81,1,2,255,255]]);
+  player.draw({level:1,colors});assert.equal(sent.length,2);
+  player.settle();assert.equal(sent.length,4);
 });
 test('Breathe respects both brightness limits and speed independently of the press effect',()=>{
   for(const pace of [0,40,100]){

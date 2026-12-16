@@ -97,14 +97,14 @@ async function connect(auto=false) {
     hide('controls',true);
   } finally {updateBusy(false)}
 }
-async function apply(cmd) {
+async function apply(cmd,reason=cmd.action) {
   if(!connected || working)return;
   updateBusy(true);
   const save=cmd.action==='save';
   status(save?'Saving to the keyboard…':'');
   try {
     const result=await send({...cmd,pid:state.pid,revision});
-    render(result,['load','undo','redo','scene'].includes(cmd.action));
+    render(result,['load','undo','redo','scene'].includes(cmd.action),reason);
     const messages={save:'Saved to keyboard.',idle:'Idle timer updated.',undo:'Undone',redo:'Redone'};
     const custom=state.look&&(Layers.reacts(state.look)||Layers.moving(state.look));
     if(custom)messages.save='Base saved to keyboard. Save the full look in Profiles.';
@@ -120,20 +120,20 @@ function category(id) {
   if(id>=3 && id<=17 && id!==5)return 10;
   return id;
 }
-function render(response,reset) {
+function render(response,reset,action='read') {
+  lastResponse=response;
   ({model,state}=response);
   revision=response.revision;
   updateProfiles(response);
   hide('advanced',group.remote || target!=='here' || state.pid!==0x1210);
-  zoneDraft=null;picking=false;attr($('pick'),false);
+  picking=false;attr($('pick'),false);
   document.querySelector('.plate').hidden=false;hide('empty',true);hide('controls',false);
   $('device').textContent=model.name;
   $('link').textContent=model.variant+'  ·  '+state.transport;
   mode=state.mode;
   keys=Array.from({length:model.count},(_,i)=>mode===24 && state.regions[i]===1 ? null : state.colors.slice(3*i,3*i+2));
   if(mode===24 && state.layers[0][0]!==23 && !state.regions.some(Boolean)) mode=state.layers[0][0];
-  if(state.mode===24 && ((state.regions.some(Boolean) && (state.layers[0][0]!==23 || !presses.some(p=>p.id===state.layers[1][0]))) ||
-     state.layers.some(l=>l[8]!==0))) {mode=25;prepareZones()}
+  if(ZoneTools.isSplit(state))mode=25;
   readLayerControls(reset);
   if (reset || category(mode)!==24) {
     brush=category(mode)===24 ? keys.find(Boolean)||state.color :
@@ -150,6 +150,7 @@ function render(response,reset) {
   const times=[60,120,300,600,900,1200,1800,2700,3600];
   if(!times.includes(state.idle))times.push(state.idle);
   fillSelect($('idle'),times.sort((a,b)=>a-b).map(v=>({id:v,name:v%60?v+' sec':v/60+' min'})),state.idle);
+  syncZones(action);
   display();
 }
 function amounts() {
@@ -173,7 +174,6 @@ function display() {
   hide('modes',zones);
   $('board').classList.toggle('paint',paint || zones);
   hide('zones',!zones);hide('paintTools',!paint);
-  if(zones)zoneOptions();
   const effect=group.effects.find(e=>e.id===mode);
   for(const b of $('modes').children)attr(b,+b.dataset.mode===tab);
   hide('listRow',tab!==10 && tab!==19);
@@ -186,9 +186,13 @@ function display() {
   hide('erase',!paint);hide('fill',!paint);hide('clearPaint',!paint);hide('paintRow',!paint);
   $('colorLabel').textContent=paint?'Brush':'Color';
   hide('speedRow',zones || mode===0 || mode===1 || (paint && !$('breath').checked && keys.every(Boolean)));
-  $('hint').textContent=paint?'Click or drag across the keys to paint.':
-    mode===25?(zones?'Drag across the keyboard to assign keys to the selected zone.':'Zones are active. Select a lighting style to replace them.'):'';
   displayLayers();
+  if(zones)zoneOptions();
+  else{
+    delete $('board').dataset.highlight;
+    $('board').classList.remove('erasing');
+    syncHistory();
+  }
   amounts();
   for(const el of document.querySelectorAll('input[type=range]'))sliderFill(el);
   const previous=erasing;
@@ -197,24 +201,27 @@ function display() {
 }
 function preview(key) {
   if(mode===25)return zonePreview(key);
+  if(category(mode)===24)return keys[key.led];
+  return effectPreview(key,mode,brush);
+}
+function effectPreview(key,id,ink) {
   const x=(key.x+key.w/2)/model.width, y=(key.row+.5)/model.rows;
   const d=Math.hypot(x-.5,(y-.5)*.4);
   const angle=Math.atan2((y-.5)*.4,x-.5)/(2*Math.PI)+.5;
   const seed=(key.led*73%97)/97;
   const rainbow=t=>[((t%1)+1)%1*256,235];
-  if(category(mode)===24)return keys[key.led];
-  if(mode===0)return null;
-  if(mode===16)return d>.36?null:rainbow(d*.95);
-  if(mode===17)return seed>.56?[103,243]:null;
-  if(mode===15 && seed>.5)return null;
-  if(mode>=18 && mode<=22) {
-    const on=mode===18?key.id==='h':mode===19? d<.12:
-      mode===20?Math.abs(x-.47)<.035 || key.row===3:Math.abs(d-.18)<.048;
-    return on?(mode===21?rainbow(angle):brush):null;
+  if(id===0)return null;
+  if(id===16)return d>.36?null:rainbow(d*.95);
+  if(id===17)return seed>.56?[103,243]:null;
+  if(id===15 && seed>.5)return null;
+  if(id>=18 && id<=22) {
+    const on=id===18?key.id==='h':id===19? d<.12:
+      id===20?Math.abs(x-.47)<.035 || key.row===3:Math.abs(d-.18)<.048;
+    return on?(id===21?rainbow(angle):ink):null;
   }
   const hues={4:.58,5:x,6:y*.7,7:x+Math.abs(y-.5)/2,8:d*2.6,9:Math.abs(d-.25)*4,10:angle,
     11:d*1.8-angle,12:.6+x*.45+y,13:x*.9+2*y,14:seed,15:seed};
-  return hues[mode]!==undefined?rainbow(hues[mode]):brush;
+  return hues[id]!==undefined?rainbow(hues[id]):ink;
 }
 function tint(el,value,strength=1) {
   // Dim the keycap without fading out its legend.
@@ -232,30 +239,33 @@ function draw() {
     const el=document.createElement('button');
     el.className='cap'+(k.id==='knob'?' knob':'');
     const label=labels[k.id] ?? (k.label || (k.id.length<=3?k.id.toUpperCase():k.id.slice(0,4)));
-    el.textContent=label;el.title=k.id;el.dataset.led=k.led;el.setAttribute('aria-label',k.id);
-    el.tabIndex=(category(mode)===24||mode===25&&!zoneOverview||layered()&&look.press!=='none')?0:-1;
+    el.textContent=label;el.dataset.key=k.id;el.dataset.led=k.led;el.setAttribute('aria-label',k.id);
+    if(category(mode)===24)el.dataset.tip='Drag to paint. Right-drag to erase.';
+    else if(mode!==25)el.title=k.id;
+    el.tabIndex=k===model.keys[0]&&(category(mode)===24||mode===25&&!zoneOverview||layered()&&look.press!=='none')?0:-1;
     el.style.left=(k.x+.042)*100/width+'%'; el.style.width=(k.w-.084)*100/width+'%';
     el.style.top=(k.row+.042+(k.row===0?0:.18))*100/height+'%';
     el.style.height=.916*100/height+'%';
     if(label.length>=4 && k.w<=1)el.style.fontSize='1.53cqw';
     tint(el,preview(k));
-    if(mode===25 && zoneDraft.regions[k.led])el.classList.add('zoneB');
+    if(mode===25)markZone(el);
     el.onclick=e=>{
       if(layered() && mode!==24 && look.press!=='none'){tryKey(k);return}
-      if(e.detail===0 && (category(mode)===24 || mode===25&&!zoneOverview) && !working){paintKey(el);commit()}
+      if(e.detail===0&&!working)keyEdit(el);
     };
     return el;
   }));
 }
-function paintKey(el) {
+function paintKey(el,erase=erasing) {
   if(!el?.classList.contains('cap'))return;
-  if(mode===25){zoneKey(el);return}
-  if(picking) {
+  if(picking&&!erase) {
     const selected=keys[+el.dataset.led];
     if(selected)setBrush(selected);
-    picking=false;attr($('pick'),false);drag=false;return;
+    picking=false;attr($('pick'),false);return;
   }
-  const value=erasing?null:brush;
+  const value=erase?null:brush;
+  const previous=keys[+el.dataset.led];
+  if(value===previous||same(previous,value))return;
   keys[+el.dataset.led]=value;tint(el,value);dirty=true;
 }
 function commit() {
@@ -268,7 +278,6 @@ function choose(id,fromList=false) {
   if(working || !connected)return;
   nativeWave=id===5 && fromList;
   zoneOverview=false;
-  if(id===25){prepareZones();mode=25;display();status('');return}
   if(category(id)===24){
     if(category(mode)!==24) {
       keys=rememberedPaint || Array.from({length:model.count},()=>look.tint);
@@ -281,12 +290,6 @@ function choose(id,fromList=false) {
     return apply({action:'effect',mode:id,speed:fromList?+$('speed').value:effectSpeed,color:brush});
   }
 }
-$('board').onpointerdown=e=>{
-  if((category(mode)!==24 && (mode!==25||zoneOverview)) || working || e.button!==0)return;
-  e.preventDefault();drag=true;paintKey(e.target);
-};
-window.onpointermove=e=>{if(drag)paintKey(document.elementFromPoint(e.clientX,e.clientY))};
-window.onpointerup=window.onpointercancel=()=>{if(drag){drag=false;commit()}};
 $('refresh').onclick=()=>connect(target==='here');
 $('host').onchange=()=>{target=$('host').value;zoneOverview=false;connect()};
 for(const el of $('modes').children)el.onclick=()=>choose(+el.dataset.mode);

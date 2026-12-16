@@ -37,7 +37,7 @@ function ranges(){
 }
 function displayLayers(){
   const active=layered(),show=active&&look.press!=='none',soft=Layers.native(look);
-  const custom=active&&(Layers.reacts(look)||Layers.moving(look));
+  const custom=(active||mode===25&&state.look)&&(Layers.reacts(look)||Layers.moving(look));
   $('save').textContent=custom?'Save base to keyboard':'Save to keyboard';
   $('save').title=custom?'Save the closest effect the keyboard can run alone. Profiles keep the full look.':'Keep this lighting after power off';
   hide('pressPanel',!active);hide('independent',active||mode===25);
@@ -112,15 +112,8 @@ function showAnimation(now){
 }
 for(const b of $('reactions').children)b.onclick=()=>chooseReaction(b.dataset.press);
 $('fine').onclick=()=>{tuneOpen=!tuneOpen;displayLayers()};
-$('zoneToggle').onclick=()=>{
-  if(mode!==25)choose(25);
-  else if(zoneOverview){zoneOverview=false;display()}
-  window.scrollTo(0,0);
-};
-$('lighting').onclick=()=>{
-  if(mode===25&&!zoneOverview){zoneOverview=true;connect(false)}
-  window.scrollTo(0,0);
-};
+$('zoneToggle').onclick=()=>switchZones(true);
+$('lighting').onclick=()=>switchZones(false);
 $('clearPaint').onclick=()=>{keys.fill(null);dirty=true;commit()};
 $('baseHue').oninput=()=>{const v=spectrumColor(+$('baseHue').value);$('color').value=hex(v);$('hex').value=hex(v).toUpperCase()};
 $('baseHue').onchange=()=>changeColor($('color').value);

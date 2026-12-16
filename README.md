@@ -6,7 +6,7 @@ Control a Keychron Ultra 8K keyboard on **Windows, macOS or Linux**. Use a cable
 
 The [shared panel](desktop/README.md) has separate **Keys** and **When pressed** controls. For example, choose **Solid** with a blue background and **Glow** with a white press color. **Breathe** has independent low and high brightness limits and a separate speed control. Set a rainbow to drift or hold still, paint individual keys, or choose one of 15 keyboard animations.
 
-Use **Profiles** to try presets, name your own looks, export them and set a daily schedule. **Zones** lets two groups of keys run different effects. The arrows above the keyboard undo and redo lighting edits. The sidebar gives you direct access to the key test, battery and device details. On a local Q1 Ultra 8K ANSI, open **Typing & sleep** to set USB and receiver polling rates, switch debounce and deep sleep.
+Use **Profiles** to try presets, name your own looks, export them and set a daily schedule. **Zones** lets two groups of keys run different effects. Click again or right-drag to remove keys from a zone. The arrows above the keyboard undo and redo one stroke at a time. The sidebar gives you direct access to the key test, battery and device details. On a local Q1 Ultra 8K ANSI, open **Typing & sleep** to set USB and receiver polling rates, switch debounce and deep sleep.
 
 Keep KeyGlow running on the computer holding the receiver for custom press effects, precise breathing limits and rainbow drift. **Save base to keyboard** stores the closest effect the keyboard can play alone. Use **Profiles** for the full combination. Custom reactions use switch positions locally while selected. KeyGlow does not save or forward keypresses. The separate key tester clears its highlights when closed.
 

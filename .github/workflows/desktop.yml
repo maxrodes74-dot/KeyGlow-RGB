@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +17,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: desktop
       - run: npm test
+        working-directory: desktop
+      - name: Exercise the lighting editor with a simulated keyboard
+        if: runner.os == 'Linux'
+        run: npm run test:ui
         working-directory: desktop
       - name: Verify the portable folder with the native USB library
         run: node launch/smoke.js

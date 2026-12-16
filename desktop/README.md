@@ -24,10 +24,13 @@ On Linux the current desktop user needs read and write access to the keyboard’
 - **Rainbow** can stay still or drift. **Effects** lists all 15 built-in animations. These and **Zones** run independently on the keyboard and do not support a second layer of custom reactions.
 - Open **Paint**, choose a color, and click or drag on the keyboard. **Fill** covers every key. **Clear** removes all paint. **Erase** leaves a key dark until pressed. The keyboard uses one overall brightness for all keys.
 - **Save to keyboard** stores a built-in look. **Save base to keyboard** stores the closest effect the keyboard can play on its own. Keep KeyGlow running on the computer holding the receiver for precise breathing limits, drift and layered reactions. Quitting switches to a built-in look. **Profiles** keeps all your settings together. The idle timer changes when selected.
-- Use **Key groups** in Paint to color WASD, arrows, modifiers or a row together. Choose two colors and apply a gradient. In **Zones**, select A or B, then drag over keys or assign a group. A dashed border identifies B. Set up to five timed effects for each zone and choose **Apply zones**. Changes to a zone are drafts until applied.
+- Use **Key groups** in Paint to color WASD, arrows, modifiers or a row together. Choose two colors and apply a gradient. Right-drag to erase a stroke.
+- In **Zones**, choose A or B. Click to add a key, then click it again to move it back. Start dragging on a key outside your zone to add keys, or start inside the zone to remove them. Right-drag and the eraser always remove keys from the selected zone. Each key belongs to either A or B. A small underline marks B, and hovering over a swatch highlights its keys.
+- Use **+** or **−** beside a key group to add or remove it. The trash button clears the selected zone. Undo reverses one stroke or change at a time. Use Ctrl+Z on Windows and Linux or Command+Z on Mac. Escape cancels a stroke. Use the arrow keys to move between keys, Space to toggle and Delete to remove.
+- Each zone can play up to five timed effects. **Apply zones** sends the draft to the keyboard. **Save to keyboard** keeps the applied lighting after power off. Saving a profile in the zone editor captures the current draft without changing the lights. Switching to Lighting and back keeps the draft in this window.
 - **Undo** and **Redo** keep up to 40 lighting changes while the controller runs. Ctrl+Z and Ctrl+Shift+Z also work, or use Command on a Mac. Save again to make a restored look permanent.
 
-For custom press effects the controller reads the keyboard’s switch positions directly, only while the effect is active. It uses them locally to light the keys. It does not record typed text, put keypresses into profiles, or send switch positions to other computers. The panel shows an illustration. Clicking a key outside Paint or Zones tests the reaction. A keyboard-controlled soft fade can only be simulated in the panel.
+For custom press effects the controller reads the keyboard’s switch positions directly, only while the effect is active. It uses them locally to light the keys. It does not record typed text, put keypresses into profiles, or send switch positions to other computers. The panel shows an illustration. Clicking a key outside Paint or Zones tests the reaction. A keyboard-controlled soft fade can only be simulated in the panel. Custom effects keep the receiver active for smoother fades and can use more battery than built-in effects.
 
 On Windows, click the KeyGlow tray icon to open the controls. Right-click for **Quit KeyGlow RGB**, **Show battery in tray** or **Open at login**. The last option asks before adding or removing a shortcut in your own Startup folder. It starts the controller in the tray. Battery readings require Bluetooth information from the operating system.
 
@@ -54,7 +57,7 @@ You can also run `node main.js pair computer-one computer-two` with Tailscale na
 
 ## Tests
 
-`npm test` checks the model tables, commands, permissions and local HTTP handling without changing a keyboard. `node main.js status` reads the attached keyboard. With a keyboard present, `node test-device.js --live` temporarily changes its lighting, restores the starting state and checks the result. The live test does not request a permanent save.
+`npm test` checks the model tables, commands, permissions, lighting and local HTTP handling without changing a keyboard. For development, `npm run test:ui` uses Chrome and a simulated keyboard to test painting, erasing, undo, profiles and layout. It requires the development dependencies. `node main.js status` reads the attached keyboard. With a keyboard present, `node test-device.js --live` temporarily changes its lighting, restores the starting state and checks the result. The live test does not request a permanent save.
 
 ## Portable folders
 

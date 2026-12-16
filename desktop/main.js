@@ -13,6 +13,7 @@ const localURL='http://'+loopback+':'+port;
 const files = new Map([
   ['/', ['public/index.html','text/html']], ['/app.js',['public/app.js','text/javascript']],
   ['/studio.js',['public/studio.js','text/javascript']],
+  ['/zones.js',['public/zones.js','text/javascript']],
   ['/layers.js',['public/layers.js','text/javascript']], ['/controls.js',['public/controls.js','text/javascript']],
   ['/style.css',['public/style.css','text/css']], ['/icon.png',['../docs/icon.png','image/png']]
 ]);
@@ -22,7 +23,9 @@ live.notify(()=>revision++);
 
 async function operate(cmd) {
   if (!cmd || typeof cmd.action!=='string') throw Error('Choose a setting.');
-  if (cmd.action==='detect') return {detected:board.devices().length===1,revision};
+  // Live playback already checks the device on each frame. A synchronous
+  // HID enumeration here can interrupt the receiver's short polling interval.
+  if (cmd.action==='detect') return {detected:live.running()||board.devices().length===1,revision};
   if (cmd.action!=='read' && cmd.revision!==undefined && cmd.revision!==revision)
     throw Error('Another panel changed the keyboard. Refresh to see the latest settings.');
   if (cmd.action!=='read' && Date.now()<busyUntil) throw Error('Saving the lighting. Please wait a second.');

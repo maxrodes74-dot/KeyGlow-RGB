@@ -1,5 +1,5 @@
 'use strict';
-let zoneDraft=null,slot=0,picking=false;
+let picking=false;
 const set=id=>+$(id).value;
 const groups={
   'All keys':()=>true, 'WASD':k=>['w','a','s','d'].includes(k.id),
@@ -30,7 +30,7 @@ $('paintGroup').onclick=()=>{
   for(const k of selected('keyGroup'))keys[k.led]=erasing?null:brush;
   dirty=true;commit();
 };
-$('pick').onclick=()=>{picking=!picking;attr($('pick'),picking)};
+$('pick').onclick=()=>{picking=!picking;attr($('pick'),picking);erasing=false;attr($('erase'),false)};
 $('hex').onchange=()=>{
   const v=$('hex').value.trim().replace(/^#/,'');
   if(/^[a-f\d]{6}$/i.test(v))changeColor('#'+v);
@@ -41,82 +41,376 @@ function lighting() {
   const {pid,mode,level,speed,type,color,colors,regions,layers}=state;
   return structuredClone({pid,mode,level,speed,type,color,colors,regions,layers,...(state.look?{look:state.look}:{})});
 }
-function step(effect,color,speed,seconds=5) {
-  const time=1000*seconds;
-  return [effect,...color,speed,time&255,(time>>>8)&255,(time>>>16)&255,0];
-}
-const layer=(...args)=>[...step(...args),...Array(32).fill(0)];
-const duration=s=>Math.round((s[4]+256*s[5]+65536*s[6]+16777216*s[7])/1000);
-function prepareZones(){
-  zoneDraft=lighting();delete zoneDraft.look;slot=0;
-  if(mode!==25 && !(state.mode===24 && state.regions.some(Boolean))) {
-    const base=state.mode===24?state.layers[0][0]:state.mode || 5;
-    zoneDraft.layers=[layer(base,base===23?[0,255]:brush,state.speed),layer(1,[6,245],120)];
-    zoneDraft.regions.fill(0);
-    for(const k of model.keys.filter(groups.WASD))zoneDraft.regions[k.led]=1;
+const {step,layer,duration}=ZoneTools;
+const zoneSessions=new Map();
+let zoneEditor,zoneVisible=false,zoneKeyId='',lastResponse,liveUndo=false,liveRedo=false;
+const zoneName=i=>i?'B':'A';
+const zoneView=()=>connected&&mode===25&&!zoneOverview;
+const zoneChanged=()=>zoneView()&&zoneEditor.dirty;
+const zoneEffects=()=>[{id:1,name:'Solid'},{id:2,name:'Breathe'},...group.effects,...presses,{id:23,name:'Painted keys'}];
+const zoneLabel=id=>zoneEffects().find(x=>x.id===id)?.name||'Effect';
+const useColor=id=>[1,2,3,18,19,20,22].includes(id);
+
+// Keep unfinished work per computer and keyboard. Brightness, idle time,
+// library actions and navigation must not replace the layout being edited.
+function syncZones(action){
+  const key=target+':'+model.pid,changed=zoneKeyId!==key;
+  const mixed=mode===25;
+  zoneKeyId=key;
+  zoneEditor=zoneSessions.get(key);
+  if(changed)zoneVisible=zoneEditor?.open??mixed;
+  if(action==='zones'){
+    zoneEditor.accept();
+    zoneVisible=true;
+  }else if(['load','scene','undo','redo'].includes(action)){
+    zoneVisible=mixed;
+    zoneSessions.delete(key);zoneEditor=null;
+  }else if(zoneEditor&&!zoneEditor.dirty&&!zoneEditor.redo.length&&
+    !['level','idle','save','navigate','store','import','remove','schedule'].includes(action)){
+    // A different look or an external change becomes the new starting point.
+    const now=lighting(),last=zoneEditor.active;
+    if(!last||JSON.stringify({...last,level:now.level})!==JSON.stringify(now)){
+      zoneSessions.delete(key);zoneEditor=null;
+    }
   }
-  zoneDraft.mode=24;
-  $('zone').value='1';
+  if(!zoneEditor){
+    zoneEditor=new ZoneTools.Editor(lighting());
+    zoneSessions.set(key,zoneEditor);
+  }
+  zoneEditor.open=zoneVisible;
+  zoneEditor.active=lighting();
+  zoneOverview=mixed&&!zoneVisible;
+  if(zoneVisible)mode=25;
+  $('zoneToggle').classList.toggle('edited',zoneEditor.dirty);
+  hide('mix',!zoneVisible);hide('resetZones',!zoneVisible);
+  $('save').disabled=false;
 }
-function zoneSteps(){
-  const list=zoneDraft.layers[set('zone')],out=[];
-  for(let i=0;i<40 && list[i];i+=8)out.push(list.slice(i,i+8));
-  return out;
-}
-function zoneOptions() {
-  const steps=zoneSteps();
-  if(!steps.length)return;
-  slot=Math.max(0,Math.min(steps.length-1,slot));
-  const current=steps[slot];
-  const options=[{id:1,name:'Solid'},{id:2,name:'Breathe'},...group.effects,...presses,{id:23,name:'Painted keys'}];
-  fillSelect($('zoneEffect'),options,current[0]);
-  fillSelect($('slot'),steps.map((s,i)=>({id:i,name:(i+1)+' · '+options.find(x=>x.id===s[0])?.name})),slot);
-  $('zoneColor').value=hex(current.slice(1,3));
-  $('zoneColor').disabled=![1,2,3,18,19,20,22].includes(current[0]);
-  $('zoneRate').value=current[3];$('seconds').value=duration(current);
-  sliderFill($('zoneRate'));
-  $('addSlot').disabled=steps.length>=5;$('dropSlot').disabled=steps.length<=1;
-  zoneSummary();
-}
-function zoneSummary(){
-  const count=zoneDraft.regions.filter(Boolean).length;
-  $('zoneText').textContent='A · '+(model.count-count)+' keys     B · '+count+' keys';
-  $('mix').disabled=!count || count===model.count;
+function switchZones(show){
+  if(!connected||working||drag)return;
+  zoneVisible=show;
+  render(lastResponse,false,'navigate');
+  window.scrollTo(0,0);
 }
 function zonePreview(k) {
-  const side=zoneDraft.regions[k.led],layer=zoneDraft.layers[side];
-  const i=side===set('zone')?slot*8:0;
-  const id=layer[i];
-  if(id===23)return zoneDraft.colors.slice(k.led*3,k.led*3+2);
-  if([1,2,3,18,19,20,22].includes(id))return layer.slice(i+1,i+3);
-  if(id===17)return [108,255];
-  return [Math.round(transform(k,id===6?1:0)*240),220];
+  const v=zoneOverview?state:zoneEditor.value;
+  const side=v.regions[k.led],list=v.layers[side],i=zoneOverview?0:zoneEditor.slots[side]*8;
+  const id=list[i];
+  if(id===23)return v.colors.slice(k.led*3,k.led*3+2);
+  // A press effect only lights up while typing. In particular, don't
+  // repaint keys the user erased in Paint when switching views.
+  if(id>=18&&id<=22)return null;
+  return effectPreview(k,id,list.slice(i+1,i+3));
 }
-function zoneKey(el){
-  const i=+el.dataset.led;
-  zoneDraft.regions[i]=set('zone');
-  tint(el,zonePreview(model.keys.find(k=>k.led===i)));zoneSummary();
-  el.classList.toggle('zoneB',set('zone')===1);
+function zoneSwatch(side,item){
+  if(useColor(item[0]))return hex(item.slice(1,3));
+  if(item[0]===17)return hex([108,255]);
+  if(item[0]===23){
+    const colors=new Set(model.keys.filter(k=>zoneEditor.value.regions[k.led]===side)
+      .map(k=>hex(zoneEditor.value.colors.slice(k.led*3,k.led*3+2))));
+    if(colors.size===1)return [...colors][0];
+  }
+  return 'linear-gradient(125deg,#fe7763,#fce882,#37d6c3,#8274ff)';
 }
-function updateZone(steps){
-  zoneDraft.layers[set('zone')]=steps.flat().concat(Array(40-steps.length*8).fill(0));
-  zoneOptions();draw();
+function zoneCounts(count){
+  for(const [id,n] of [['zoneA',model.count-count],['zoneB',count]]){
+    $(id).querySelector('small').textContent=n+(n===1?' key':' keys');
+  }
 }
-$('zone').onchange=()=>{slot=0;zoneOptions();draw()};
-$('slot').onchange=()=>{slot=set('slot');zoneOptions();draw()};
-$('assign').onclick=()=>{
-  for(const k of selected('zoneGroup'))zoneDraft.regions[k.led]=set('zone');
-  zoneSummary();draw();
+function zoneInfo(){
+  const z=zoneEditor,active=z.side,letter=zoneName(active),other=zoneName(1-active);
+  const count=z.value.regions.filter(Boolean).length;
+  for(const side of [0,1]){
+    const card=$(side?'zoneB':'zoneA');
+    const item=z.value.layers[side].slice(8*z.slots[side]);
+    card.querySelector('i').style.background=zoneSwatch(side,item);
+    card.querySelector('span').textContent=zoneLabel(item[0]);
+    attr(card,active===side);
+    card.dataset.tip='Edit zone '+zoneName(side);
+  }
+  zoneCounts(count);
+  const subset=selected('zoneGroup');
+  $('assign').disabled=subset.every(k=>z.value.regions[k.led]===active);
+  $('unassign').disabled=subset.every(k=>z.value.regions[k.led]!==active);
+  $('assign').dataset.tip='Add '+$('zoneGroup').value+' to zone '+letter;
+  $('unassign').dataset.tip='Remove '+$('zoneGroup').value+' from zone '+letter;
+  $('clearZone').disabled=!(active?count:model.count-count);
+  $('clearZone').dataset.tip='Clear zone '+letter+' and return its keys to '+other;
+  $('zoneEraser').dataset.tip='Erase from '+letter+' to '+other+'. Right-drag also erases.';
+  attr($('zonePen'),!z.erasing);attr($('zoneEraser'),z.erasing);
+  $('board').classList.toggle('erasing',z.erasing);
+  const dirty=z.dirty;
+  $('zoneToggle').classList.toggle('edited',dirty);
+  $('zoneToggle').dataset.tip=dirty?'Return to your zone draft':'Edit lighting zones';
+  $('resetZones').disabled=!dirty;
+  $('mix').disabled=!dirty;
+  $('save').disabled=dirty;
+  const custom=!dirty&&state.look&&(Layers.moving(state.look)||Layers.reacts(state.look));
+  $('save').textContent=custom?'Save base to keyboard':'Save to keyboard';
+  $('save').title=dirty?'Apply your edits before saving to the keyboard.':
+    custom?'Save the base only. Profiles keep the full look.':'Keep these lights after power off';
+  syncHistory();
+}
+function zoneOptions(){
+  const z=zoneEditor,list=z.list,item=list[z.slot];
+  fillSelect($('zoneEffect'),zoneEffects(),item[0]);
+  hide('zoneTint',!useColor(item[0]));
+  hide('zoneSpeed',[1,23].includes(item[0]));
+  $('zoneHue').value=spectrumPoint(item.slice(1,3));
+  $('zoneColor').value=hex(item.slice(1,3));
+  $('zoneHex').value=$('zoneColor').value.toUpperCase();
+  $('zoneRate').value=item[3];sliderFill($('zoneRate'));
+  $('zonePercent').textContent=Math.round(item[3]*100/255)+'%';
+  $('seconds').value=duration(item);
+  $('slots').replaceChildren(...list.map((part,i)=>{
+    const button=document.createElement('button');
+    const dot=document.createElement('i');dot.style.background=zoneSwatch(z.side,part);
+    button.append(dot,String(i+1));
+    const label=zoneLabel(part[0]);
+    button.dataset.tip=label+(list.length>1?' · '+duration(part)+' s':'');
+    button.setAttribute('aria-label','Step '+(i+1)+' · '+label);
+    attr(button,i===z.slot);
+    button.onclick=()=>{z.slot=i;refreshZones()};
+    return button;
+  }));
+  $('addSlot').disabled=list.length>=5;
+  hide('zoneTime',list.length<=1);hide('dropSlot',list.length<=1);
+  zoneInfo();
+}
+function markZone(el){
+  const led=+el.dataset.led,side=zoneOverview?state.regions[led]:zoneEditor.value.regions[led];
+  el.classList.toggle('zoneB',side===1);
+  if(zoneOverview)return;
+  const remove=side===zoneEditor.side;
+  const next=zoneName(zoneEditor.destination(led));
+  el.setAttribute('aria-pressed',String(remove));
+  if(zoneEditor.erasing&&!remove){
+    delete el.dataset.mark;
+    el.dataset.tip='Already in '+zoneName(side);
+    el.setAttribute('aria-label',el.dataset.key+', zone '+zoneName(side));
+    return;
+  }
+  el.dataset.mark=remove?'−':'+';
+  el.dataset.tip=remove?'Click or drag to remove from '+zoneName(zoneEditor.side):'Paint '+next+' · Right-drag to erase';
+  el.setAttribute('aria-label',el.dataset.key+', zone '+zoneName(side)+'. Move to '+next);
+}
+function refreshZones(){
+  zoneOptions();
+  for(const el of $('board').children){
+    tint(el,zonePreview(model.keys.find(k=>k.led===+el.dataset.led)));
+    markZone(el);
+  }
+}
+function syncHistory(){
+  const local=zoneView()&&(zoneEditor.undo.length||zoneEditor.redo.length);
+  $('undo').disabled=local?!zoneEditor.undo.length:!liveUndo;
+  $('redo').disabled=local?!zoneEditor.redo.length:!liveRedo;
+  $('undo').title=local?'Undo zone edit · Ctrl Z':'Undo lighting change';
+  $('redo').title=local?'Redo zone edit · Ctrl Shift Z':'Redo lighting change';
+}
+function historyEdit(forward){
+  if(!connected||working||drag)return;
+  if(zoneView()&&(zoneEditor.undo.length||zoneEditor.redo.length)){
+    if(zoneEditor.moveHistory(forward))refreshZones();
+  }else return apply({action:forward?'redo':'undo'});
+}
+for(const side of [0,1]){
+  const button=$(side?'zoneB':'zoneA');
+  button.onclick=()=>{zoneEditor.side=side;zoneEditor.erasing=false;refreshZones()};
+  button.onpointerenter=()=>{$('board').dataset.highlight=String(side)};
+  button.onpointerleave=()=>{delete $('board').dataset.highlight};
+}
+$('zonePen').onclick=()=>{zoneEditor.erasing=false;refreshZones()};
+$('zoneEraser').onclick=()=>{zoneEditor.erasing=!zoneEditor.erasing;refreshZones()};
+$('zoneGroup').onchange=zoneInfo;
+for(const name of ['assign','unassign','clearZone'])$(name).onclick=()=>{
+  const keys=name==='clearZone'?model.keys:selected('zoneGroup');
+  zoneEditor.group(keys.map(k=>k.led),name!=='assign');
+  refreshZones();
 };
-$('swap').onclick=()=>{zoneDraft.regions=zoneDraft.regions.map(v=>1-v);zoneSummary();draw()};
-$('addSlot').onclick=()=>{const steps=zoneSteps();slot=steps.length;steps.push(step(10,[0,255],90));updateZone(steps)};
-$('dropSlot').onclick=()=>{const steps=zoneSteps();steps.splice(slot,1);updateZone(steps)};
-for(const id of ['zoneEffect','zoneColor','zoneRate','seconds'])$(id).onchange=()=>{
-  const steps=zoneSteps();
-  steps[slot]=step(set('zoneEffect'),hsv($('zoneColor').value),set('zoneRate'),Math.min(600,Math.max(1,Math.round(set('seconds')))));
-  updateZone(steps);
+$('swap').onclick=()=>{zoneEditor.swap();refreshZones()};
+$('resetZones').onclick=()=>{zoneEditor.reset();refreshZones()};
+$('addSlot').onclick=()=>{
+  const list=zoneEditor.list;
+  if(list.length>=5)return;
+  list.push(step(10,[0,255],90));
+  zoneEditor.replace(list,list.length-1);refreshZones();
 };
-$('mix').onclick=()=>apply({action:'scene',value:zoneDraft});
+$('dropSlot').onclick=()=>{
+  const list=zoneEditor.list;
+  if(list.length<=1)return;
+  list.splice(zoneEditor.slot,1);
+  zoneEditor.replace(list);refreshZones();
+};
+function updateStep(data){
+  const list=zoneEditor.list;
+  Object.assign(list[zoneEditor.slot],data);
+  zoneEditor.replace(list);refreshZones();
+}
+$('zoneEffect').onchange=()=>updateStep({0:set('zoneEffect')});
+$('zoneRate').oninput=()=>$('zonePercent').textContent=Math.round(set('zoneRate')*100/255)+'%';
+$('zoneRate').onchange=()=>updateStep({3:set('zoneRate')});
+$('seconds').onchange=()=>{
+  if(!$('seconds').value)return zoneOptions();
+  const seconds=Math.min(3600,Math.max(.1,set('seconds')));
+  const [id,h,s,speed]=zoneEditor.list[zoneEditor.slot];
+  updateStep(step(id,[h,s],speed,seconds));
+};
+function changeZoneColor(color){
+  const [h,s]=hsv(color);updateStep({1:h,2:s});
+}
+function previewZoneColor(){
+  const color=$('zoneColor').value,side=zoneEditor.side;
+  $('zoneHex').value=color.toUpperCase();
+  $(side?'zoneB':'zoneA').querySelector('i').style.background=color;
+  $('slots').children[zoneEditor.slot].querySelector('i').style.background=color;
+  if(set('zoneEffect')>=18)return;
+  const ink=hsv(color);
+  for(const el of $('board').children)if(zoneEditor.value.regions[+el.dataset.led]===side)tint(el,ink);
+}
+$('zoneHue').oninput=()=>{
+  $('zoneColor').value=hex(spectrumColor(set('zoneHue')));
+  previewZoneColor();
+};
+$('zoneColor').oninput=previewZoneColor;
+$('zoneHue').onchange=$('zoneColor').onchange=()=>changeZoneColor($('zoneColor').value);
+$('zoneHex').onchange=()=>{
+  const v=$('zoneHex').value.trim().replace(/^#/,'');
+  if(/^[a-f\d]{6}$/i.test(v))changeZoneColor('#'+v);
+  else zoneOptions();
+};
+for(const id of ['zoneHex','seconds'])$(id).onkeydown=e=>{
+  if(e.key==='Enter')e.target.blur();
+  if(e.key==='Escape'){zoneOptions();e.target.blur()}
+};
+$('mix').onclick=()=>{
+  if(zoneChanged())return apply({action:'scene',value:zoneEditor.picture(state.level)},'zones');
+};
+function profilePicture(){
+  return zoneChanged()?zoneEditor.picture(state.level):lighting();
+}
+
+// A stroke takes its intent from the first key and keeps it across gaps,
+// revisited keys and rapid movement. Only the completed stroke enters Undo.
+const boardView=$('board');
+function canDraw(){return connected&&!working&&(zoneView()||category(mode)===24)}
+function keyEdit(el,erase=false){
+  if(!canDraw()||drag)return;
+  if(zoneView()){
+    zoneEditor.start(+el.dataset.led,erase);zoneEditor.finish();refreshZones();
+  }else{
+    const id=el.dataset.led;
+    paintKey(el,erase||erasing);
+    if(dirty)commit()?.then(()=>boardView.querySelector('[data-led="'+id+'"]')?.focus({preventScroll:true}));
+  }
+}
+function visitKey(el){
+  if(!el?.classList.contains('cap')||el.parentElement!==boardView)return;
+  const led=+el.dataset.led;
+  if(!zoneView()){paintKey(el,drag.erase);return}
+  const changed=zoneEditor.stroke?zoneEditor.visit(led):zoneEditor.start(led,drag.erase);
+  if(!changed)return;
+  tint(el,zonePreview(model.keys.find(k=>k.led===led)));
+  markZone(el);
+  const count=zoneEditor.value.regions.filter(Boolean).length;
+  zoneCounts(count);
+}
+function moveStroke(e){
+  const r=boardView.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom){
+    drag.point=null;return;
+  }
+  const point={x:e.clientX,y:e.clientY};
+  ZoneTools.trace(drag.point,point,Math.max(3,r.width/model.width/4),
+    (x,y)=>visitKey(document.elementFromPoint(x,y)));
+  drag.point=point;
+}
+function endStroke(cancel=false){
+  if(!drag)return;
+  const {pointerId,original}=drag;
+  drag=false;boardView.classList.remove('drawing');
+  if(boardView.hasPointerCapture(pointerId))boardView.releasePointerCapture(pointerId);
+  if(zoneView()){zoneEditor.finish(cancel);refreshZones()}
+  else if(cancel){keys=original;dirty=false;draw()}
+  else commit();
+}
+boardView.onpointerdown=e=>{
+  if(!canDraw()||drag||!e.isPrimary||![0,2,5].includes(e.button))return;
+  e.preventDefault();hideTip();
+  if(picking&&e.button===0&&!zoneView()){
+    paintKey(e.target,false);return;
+  }
+  const erase=e.button!==0||(!zoneView()&&erasing);
+  drag={pointerId:e.pointerId,erase,original:zoneView()?null:keys.slice(),point:null};
+  boardView.setPointerCapture(e.pointerId);
+  boardView.classList.add('drawing');
+  moveStroke(e);
+};
+boardView.onpointermove=e=>{
+  if(!drag||e.pointerId!==drag.pointerId)return;
+  for(const point of e.getCoalescedEvents?.()||[])moveStroke(point);
+  moveStroke(e);
+};
+boardView.onpointerup=e=>{
+  if(!drag||e.pointerId!==drag.pointerId)return;
+  moveStroke(e);endStroke();
+};
+boardView.onlostpointercapture=boardView.onpointercancel=e=>{
+  if(drag&&e.pointerId===drag.pointerId)endStroke(true);
+};
+boardView.oncontextmenu=e=>{if(zoneView()||category(mode)===24)e.preventDefault()};
+window.addEventListener('blur',()=>endStroke(true));
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape') {
+    hideTip();
+    if(drag){e.preventDefault();endStroke(true)}
+    else if(zoneView()&&zoneEditor.erasing&&!document.querySelector('dialog[open]')){
+      zoneEditor.erasing=false;refreshZones();
+    }
+    return;
+  }
+  if(!connected||working||drag||e.target.parentElement!==boardView)return;
+  if(canDraw()&&['Backspace','Delete'].includes(e.key)){e.preventDefault();keyEdit(e.target,true);return}
+  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();
+  const current=model.keys.find(k=>k.led===+e.target.dataset.led);
+  const x=k=>k.x+k.w/2;
+  const down=e.key==='ArrowDown',up=e.key==='ArrowUp',right=e.key==='ArrowRight';
+  const row=current.row+(down?1:up?-1:0);
+  const choices=model.keys.filter(k=>k.row===row&&(up||down||(right?x(k)>x(current):x(k)<x(current))));
+  choices.sort((a,b)=>Math.abs(x(a)-x(current))-Math.abs(x(b)-x(current)));
+  if(choices[0])boardView.querySelector('[data-led="'+choices[0].led+'"]').focus();
+});
+
+// A delayed tip keeps the keyboard clear while drawing. Keyboard focus gets
+// the same help, and neither a disabled button nor a tip intercepts a stroke.
+let tipTimer,tipTarget;
+function hideTip(){
+  clearTimeout(tipTimer);
+  tipTarget?.removeAttribute('aria-describedby');tipTarget=null;
+  hide('tip',true);
+}
+function showTip(el){
+  if(tipTarget===el||drag)return;
+  hideTip();
+  if(!el)return;
+  tipTarget=el;
+  tipTimer=setTimeout(()=>{
+    if(!el.isConnected||drag||!el.dataset.tip||!el.getClientRects().length)return;
+    const tip=$('tip'),box=el.getBoundingClientRect();
+    tip.textContent=el.dataset.tip;tip.hidden=false;
+    el.setAttribute('aria-describedby','tip');
+    tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-12,box.left+(box.width-tip.offsetWidth)/2))+'px';
+    tip.style.top=(box.top>=tip.offsetHeight+13?box.top-tip.offsetHeight-8:box.bottom+8)+'px';
+  },450);
+}
+document.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')showTip(e.target.closest('[data-tip]'))});
+document.addEventListener('pointerout',e=>{if(!e.relatedTarget)hideTip()});
+document.addEventListener('pointerdown',hideTip,true);
+document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))showTip(e.target.closest('[data-tip]'))});
+document.addEventListener('focusout',hideTip);
+window.addEventListener('blur',hideTip);
+window.addEventListener('scroll',hideTip,true);
+window.addEventListener('resize',hideTip);
 
 const presets=[
   ['Solid + Glow',[145,255],[0,0],{base:1,press:'glow'}],
@@ -159,7 +453,7 @@ for(const [name,a,b,axis] of presets) {
 }
 function updateProfiles({profiles=[],undo,redo,timeZone}) {
   hide('tools',false);
-  $('undo').disabled=!undo;$('redo').disabled=!redo;
+  liveUndo=undo;liveRedo=redo;
   $('savedOn').textContent='Saved on '+(target==='here'?group.here:group.peers.find(p=>p.id===target)?.name)+'. Includes brightness and lighting. Idle timers stay unchanged.';
   hide('timing',!profiles.length);
   $('zoneName').textContent='Use the connected computer’s clock ('+timeZone+'). Keep KeyGlow RGB running and the keyboard connected at that time.';
@@ -185,18 +479,19 @@ async function scheduleAt(time){
 $('timeSet').onclick=()=>{if($('time').value)scheduleAt($('time').value);else $('profileStatus').textContent='Choose a time first.'};
 $('timeClear').onclick=()=>scheduleAt('');
 $('library').onclick=()=>{$('profileStatus').textContent='';$('profiles').showModal()};
-$('undo').onclick=()=>apply({action:'undo'});
-$('redo').onclick=()=>apply({action:'redo'});
+$('undo').onclick=()=>historyEdit(false);
+$('redo').onclick=()=>historyEdit(true);
 for(const el of document.querySelectorAll('[data-close]'))el.onclick=()=>el.closest('dialog').close();
 $('profileForm').onsubmit=async e=>{
   e.preventDefault();
-  if(await apply({action:'store',name:$('name').value})) {
+  const cmd=zoneChanged()?{action:'import',value:profilePicture()}:{action:'store'};
+  if(await apply({...cmd,name:$('name').value})) {
     $('profileStatus').textContent='Saved '+$('name').value+'.';$('name').value='';
   }
 };
 $('export').onclick=()=>{
   const name=$('name').value.trim() || 'KeyGlow RGB';
-  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,name,value:lighting()})],{type:'application/json'}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,name,value:profilePicture()})],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download=name.replace(/[^\w -]/g,'_')+'.json';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
@@ -238,7 +533,10 @@ $('resetTest').onclick=()=>{
   const layout=$('testBoard');
   layout.style.aspectRatio=$('board').style.aspectRatio;
   layout.replaceChildren(...Array.from($('board').children,old=>{
-    const el=old.cloneNode(true);el.tabIndex=-1;el.disabled=true;tint(el,null);return el;
+    const el=old.cloneNode(true);el.tabIndex=-1;el.disabled=true;
+    for(const a of ['data-mark','data-tip','aria-pressed','aria-describedby'])el.removeAttribute(a);
+    el.classList.remove('zoneB');el.setAttribute('aria-label',el.dataset.key);
+    tint(el,null);return el;
   }));
 };
 $('testKeys').onclick=()=>{if(!connected)return status('Connect a keyboard to load its layout.',true);$('tester').showModal()};
@@ -292,7 +590,7 @@ $('battery').onclick=()=>refreshBattery(true);
 setInterval(()=>{if(connected&&!document.hidden&&target==='here'&&!group.remote)refreshBattery()},300000);
 document.addEventListener('keydown',event=>{
   if(document.querySelector('dialog[open]') || !connected || working ||
-      event.target.matches('input,textarea,select') || !(event.ctrlKey || event.metaKey))return;
+      event.target.matches('input:not([type=range]),textarea') || !(event.ctrlKey || event.metaKey))return;
   if(!['z','y'].includes(event.key.toLowerCase()))return;
   event.preventDefault();
   $(event.shiftKey || event.key.toLowerCase()==='y'?'redo':'undo').click();
@@ -321,10 +619,11 @@ function animated(k,t) {
     12:dx*Math.cos(6.28*t)+dy*Math.sin(6.28*t),13:2*angle};
   return [hue(field[mode]-t),1];
 }
-setInterval(()=>{
+function previewFrame(now) {
+  requestAnimationFrame(previewFrame);
   if(!connected || working || document.hidden || document.querySelector('dialog[open]'))return;
   if(!mockHits.length&&(paused||$('motion').hidden))return;
-  const now=performance.now(),t=now/1000*(.04+set('speed')/500);
+  const t=now/1000*(.04+set('speed')/500);
   if(layered()){showAnimation(now);return}
   const caps=$('board').children;
   model.keys.forEach((k,i)=>{
@@ -332,4 +631,5 @@ setInterval(()=>{
     if(!caps[i])return;
     tint(caps[i],color,strength);
   });
-},66);
+}
+requestAnimationFrame(previewFrame);

@@ -8,6 +8,22 @@ const {isDeepStrictEqual:same}=require('node:util');
 const painted=s=>s.regions.map((dark,i)=>dark?null:s.colors.slice(i*3,i*3+2));
 const baseLayer=(mode,ink,speed)=>[mode,...ink,speed,136,19,0,0,...Array(32).fill(0)];
 const hue=(h)=>Math.round(h)%256;
+// Each color report covers up to nine consecutive LEDs. Start at a changed
+// LED instead of splitting a short run across two fixed packet boundaries.
+function changedRanges(before,after,width,max,send) {
+  const count=after.length/width;
+  const changed=i=>{
+    for(let j=i*width;j<(i+1)*width;j++)if(before[j]!==after[j])return true;
+    return false;
+  };
+  for(let i=0;i<count;){
+    if(!changed(i)){i++;continue}
+    let end=Math.min(i+max,count);
+    while(!changed(end-1))end--;
+    send(i,end-i,after.slice(i*width,end*width));
+    i=end;
+  }
+}
 function resting(model,before,settings,keys) {
   const s=L.check(settings), result={...before,look:s};
   if(s.base===24 && (!Array.isArray(keys)||keys.length!==model.count||!keys.every(k=>k===null||L.color(k))))
@@ -46,31 +62,26 @@ class Player {
     this.last=-Infinity;
   }
   draw(frame) {
-    const {ask,model}=this.b;
+    const {ask}=this.b;
     if(this.state.mode===24) {
       const next=this.colors.slice(),regions=[];
       frame.colors.forEach((c,i)=>{
         if(c){next[i*3]=c[0];next[i*3+1]=c[1];next[i*3+2]=255}
         regions.push(c?0:1);
       });
-      for(let i=0;i<model.count;i+=9) {
-        const end=Math.min(model.count,i+9);
-        const part=next.slice(i*3,end*3);
-        if(part.some((v,j)=>v!==this.colors[i*3+j]))ask(168,10,i,end-i,...part);
-      }
-      for(let i=0;i<model.count;i+=28) {
-        const part=regions.slice(i,i+28);
-        if(part.some((v,j)=>v!==this.regions[i+j]))ask(168,13,i,part.length,...part);
-      }
+      changedRanges(this.colors,next,3,9,(i,n,bytes)=>ask(168,10,i,n,...bytes));
+      changedRanges(this.regions,regions,1,28,(i,n,bytes)=>ask(168,13,i,n,...bytes));
       this.colors=next;this.regions=regions;
     }
     const value=Math.round(frame.level*this.state.level);
     if(this.level!==value){ask(7,3,1,value);this.level=value}
   }
   step(now) {
+    const down=L.reacts(this.s)?this.b.pressed():null;
+    // Timestamp after the reply so a sleeping receiver doesn't age the hit.
+    now??=performance.now();
     const t=(now-this.start)/1000;
-    if(L.reacts(this.s)) {
-      const down=this.b.pressed();
+    if(down) {
       for(const k of this.b.model.keys)if(down.has(k.led)&&!this.previous.has(k.led))this.press(k,t);
       this.previous=down;
     } else if(this.b.transport==='2.4 GHz' && now-this.last<23) {
@@ -78,7 +89,7 @@ class Player {
       this.b.ask(8,3,2);
     }
     if(!this.events.length&&!L.moving(this.s))return;
-    if(now-this.last<(this.events.length?14:23))return;
+    if(now-this.last<(this.events.length?12:23))return;
     this.last=now;
     this.events=this.events.filter(e=>t-e.t<L.life(this.s));
     this.draw(L.frame(this.s,this.b.model,this.paint,this.events,t));
@@ -87,26 +98,28 @@ class Player {
     this.events.length=0;this.previous.clear();
     const {ask}=this.b;
     if(this.state.mode===24){
-      for(let i=0;i<this.b.model.count;i+=9){
-        const part=this.state.colors.slice(i*3,(i+9)*3);
-        if(part.some((v,j)=>v!==this.colors[i*3+j]))ask(168,10,i,part.length/3,...part);
-      }
-      for(let i=0;i<this.b.model.count;i+=28){
-        const part=this.state.regions.slice(i,i+28);
-        if(part.some((v,j)=>v!==this.regions[i+j]))ask(168,13,i,part.length,...part);
-      }
+      changedRanges(this.colors,this.state.colors,3,9,(i,n,bytes)=>ask(168,10,i,n,...bytes));
+      changedRanges(this.regions,this.state.regions,1,28,(i,n,bytes)=>ask(168,13,i,n,...bytes));
     }
     if(this.level!==this.state.level)ask(7,3,1,Math.min(255,this.state.level+1));
   }
 }
 
 let player,timer,rest,error='',onChange=()=>{};
+function nextTick(){
+  // The receiver drops to its slow polling interval after ~4 ms of silence.
+  // A nominal 1 ms timer can take 15.6 ms on Windows. Each receiver step
+  // already waits for a HID reply, so yield to I/O without adding a timer.
+  const radio=player.b.transport==='2.4 GHz';
+  // A referenced immediate keeps libuv from parking until an unrelated timer.
+  timer=radio?setImmediate(tick):setTimeout(tick,4).unref();
+}
 function tick(){
+  timer=null;
   if(!player)return;
   try {
-    player.step(performance.now());
-    timer=setTimeout(tick,player.b.transport==='2.4 GHz'?1:6);
-    timer.unref();
+    player.step();
+    nextTick();
   }catch(e){
     const old=player;player=null;
     try{old.b.close()}catch{}
@@ -115,7 +128,10 @@ function tick(){
   }
 }
 function stop(){
-  clearTimeout(timer);
+  if(timer){
+    if(player?.b.transport==='2.4 GHz')clearImmediate(timer);else clearTimeout(timer);
+    timer=null;
+  }
   const old=player;player=null;
   if(old)try{old.settle()}finally{old.b.close()}
 }
@@ -141,9 +157,9 @@ function show(b,state) {
   const s=state.look;
   if(needsPlayer(state)) {
     player=new Player(b,state);
-    try{player.step(performance.now())}
+    try{player.step()}
     catch(e){player=null;throw e}
-    timer=setTimeout(tick,1);timer.unref();
+    nextTick();
   }
   rest=s?structuredClone(state):null;
   error='';

@@ -7,30 +7,46 @@
   <link rel="icon" href="/icon.png"><link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
-  <header>
+<div class="workspace">
+  <aside aria-label="KeyGlow tools">
     <div class="brand"><img src="/icon.png" alt=""><h1>KeyGlow <span>RGB</span></h1></div>
+    <div class="sideGroup" id="editors" role="group" aria-label="Lighting tools">
+      <button id="lighting" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 17v-1c0-3-4-3-4-8a7 7 0 0 1 14 0c0 5-4 5-4 8v1zM10 21h4M12 12V9m-2-1 2 1 2-1"/></svg>Lighting</button>
+      <button id="zoneToggle" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Zones</button>
+      <button id="library" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Profiles</button>
+    </div>
+    <div class="sideGroup" id="deviceTools" role="group" aria-label="Keyboard tools">
+      <h3>Keyboard</h3>
+      <button id="testKeys" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></svg>Test keys</button>
+      <button id="advanced" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>Typing &amp; sleep</button>
+      <button id="battery" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24"><rect x="2" y="6" width="17" height="12" rx="2"/><path d="M22 10v4M6 10v4m4-4v4"/></svg>Battery<span id="batteryLevel" hidden></span></button>
+      <button id="details" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.3"/></svg>Device details</button>
+      <a href="https://launcher.keychron.com/" target="_blank" rel="noopener noreferrer" title="Use a USB cable for remapping, macros and firmware. Close Launcher before editing lights."><svg viewBox="0 0 24 24"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M15 3h6v6M21 3 11 13"/></svg>Keychron Launcher</a>
+    </div>
+    <div class="sideGroup connection">
+      <button id="settings" aria-label="Computers and sharing" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Computers</button>
+      <span id="scope"></span>
+    </div>
+  </aside>
+  <main>
+  <header>
+    <div class="identity"><h2 id="device">Checking your keyboard…</h2><span id="link"></span></div>
     <div class="row host">
       <select id="host" aria-label="Computer with the keyboard" title="Computer with the keyboard"></select>
       <button id="refresh" class="icon" title="Check connections" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M21 3v6h-6M3 21v-6h6M20 9a8.5 8.5 0 0 0-15-3M4 15a8.5 8.5 0 0 0 15 3"/></svg></button>
-      <button id="settings" class="icon" title="Computers and sharing" aria-label="Computers and sharing" hidden><svg viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></button>
-    </div>
-  </header>
-  <section class="card">
-    <div class="row summary"><div class="row identity"><h2 id="device">Checking your keyboard…</h2><span id="link"></span></div>
       <div class="row" id="tools" hidden>
-        <span id="batteryLevel" title="Last Bluetooth battery reading on this computer" hidden></span>
         <button aria-label="Undo" title="Undo lighting change" id="undo"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12h-3"/></svg></button>
         <button aria-label="Redo" title="Redo lighting change" id="redo"><svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m6-6H9a6 6 0 0 0 0 12h3"/></svg></button>
-        <button id="library">Profiles</button>
       </div>
     </div>
+  </header>
+  <section class="editor" aria-label="Keyboard lighting">
     <div class="plate"><div id="board" aria-label="Keyboard preview"></div></div>
     <div id="empty" hidden>Connect the cable or receiver, then press a key to wake the keyboard. If another computer has the receiver, open KeyGlow RGB there and select it above.</div>
     <fieldset id="controls" disabled>
       <div class="row brightness"><label for="level"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Brightness</label>
         <input type="range" id="level" min="0" max="100"><output for="level" id="pct"></output></div>
-      <div class="row heading"><h3>Keys</h3><span id="style"></span><button id="motion" hidden>Pause preview</button><button id="zoneToggle">Zones</button></div>
+      <div class="row heading"><h3 id="keysTitle">Keys</h3><button id="motion" hidden>Pause preview</button></div>
       <nav id="modes" aria-label="Lighting style">
         <button data-mode="1"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>Solid</button>
         <button data-mode="2"><svg viewBox="0 0 24 24"><path d="M2 8h10a3 3 0 1 0-3-3M3 12h16a3 3 0 1 0-3-3M6 16h8a3 3 0 1 1-3 3"/></svg>Breathe</button>
@@ -94,7 +110,8 @@
             <input type="color" id="ink" value="#ffffff" aria-label="Press color">
             <select id="palette" aria-label="Color per press"><option value="fixed">One color</option><option value="random">Random</option><option value="cycle">Cycle</option></select>
           </div>
-          <div class="row small"><label id="softRow"><input type="checkbox" id="soft">Soft fade</label><span id="reactionHelp"></span><button id="try">Try it</button></div>
+          <label id="softRow"><input type="checkbox" id="soft">Soft fade</label>
+          <span id="contrast" hidden>Choose a different press color to see the effect.</span>
           <div id="tweaks" hidden>
             <div class="row" id="sizeRow"><label for="size">Size</label><input type="range" id="size"><output id="sizeValue"></output></div>
             <div class="row" id="lifeRow"><label for="duration">Duration</label><input type="range" id="duration"><output id="lifeValue"></output></div>
@@ -102,20 +119,21 @@
           </div>
         </div>
       </section>
-      <p id="independent" hidden>These effects run on the keyboard. Select Solid, Breathe, Rainbow, Paint or Off to add a press effect.</p>
+      <p id="independent" hidden>Choose Solid, Breathe, Rainbow, Paint or Off to add a press effect.</p>
       <footer>
         <label for="idle">Lights off after</label><select id="idle"></select>
         <button id="save">Save to keyboard</button>
       </footer>
     </fieldset>
   </section>
-  <div class="row feedback"><span id="message" role="status">Looking for a connection…</span><span id="scope"></span></div>
-  <details id="extra"><summary>Keyboard tools</summary>
-    <div class="row"><button id="testKeys">Test keys</button><button id="details">Device details</button><button id="advanced" hidden>Typing and sleep</button><button id="battery" hidden>Check battery</button><a href="https://launcher.keychron.com/" target="_blank" rel="noopener noreferrer">Keychron Launcher ↗</a></div>
-    <p>For remapping, macros or firmware updates, use Keychron Launcher with a USB cable. Close it before editing lighting here.</p>
-    <div id="report" hidden></div>
-  </details>
-</main>
+  <div class="feedback"><span id="message" role="status"></span></div>
+  </main>
+</div>
+<dialog id="info">
+  <div class="row summary"><h2 id="infoTitle">Device details</h2><button data-close aria-label="Close">×</button></div>
+  <dl id="deviceInfo"></dl>
+  <p role="status" id="report"></p>
+</dialog>
 <dialog id="tune">
   <div class="row summary"><h2>Typing and sleep</h2><button data-close aria-label="Close">×</button></div>
   <p>These settings belong to the connected keyboard. Each Apply button saves just that section.</p>

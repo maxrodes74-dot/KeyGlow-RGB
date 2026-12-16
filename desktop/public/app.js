@@ -8,12 +8,21 @@ const labels={esc:'esc',grave:'\u0060',minus:'−',equals:'=',backspace:'⌫',ta
 const presses=[{id:18,name:'Tap'},{id:19,name:'Glow'},{id:20,name:'Cross'},{id:21,name:'Rainbow ripple'},{id:22,name:'Ripple'}];
 const swatches=['#ff304f','#ff8000','#ffdb00','#60ff00','#00ef83','#00e3ff','#1681ff','#733bff','#ff25e2','#ffffff'];
 const attr=(el,on)=>el.setAttribute('aria-pressed',String(on));
+function sliderFill(el){
+  const min=Number(el.min)||0,max=Number(el.max)||100;
+  el.style.setProperty('--value',100*(Number(el.value)-min)/(max-min)+'%');
+}
+document.addEventListener('input',event=>{
+  if(event.target.type==='range')sliderFill(event.target);
+});
 let group,model,state,mode,keys=[],brush=[148,255],erasing=false,drag=false,working=false,connected=false;
 let target='here',pending=0,dirty=false,refreshAfter=0;
-let revision,checking=false;
+let revision,checking=false,statusTimeout,zoneOverview=false;
 function status(text,error=false) {
+  clearTimeout(statusTimeout);
   $('message').textContent=text;
   $('message').classList.toggle('error',error);
+  if(text&&!error)statusTimeout=setTimeout(()=>{$('message').textContent=''},2800);
 }
 function hex([h,s]) {
   const f=n=>{const k=(n+h*6/256)%6;return Math.round(255-s*Math.max(0,Math.min(k,4-k,1))).toString(16).padStart(2,'0')};
@@ -36,6 +45,8 @@ function updateBusy(on) {
   $('host').disabled=on;
   $('refresh').disabled=on;
   $('tools').inert=on;
+  $('editors').inert=on||!connected;
+  for(const id of ['details','advanced','testKeys','battery'])$(id).disabled=on||!connected;
 }
 async function send(cmd,where=target) {
   const response=await fetch('/control',{method:'POST',body:JSON.stringify({target:where,cmd}),
@@ -47,7 +58,7 @@ async function send(cmd,where=target) {
 async function hosts() {
   group=await (await fetch('/hosts')).json();
   hide('settings',group.remote);
-  const options=[{id:'here',name:group.here+(group.remote?'':' · This computer')},
+  const options=[{id:'here',name:group.here},
     ...group.peers.map(p=>({id:p.id,name:p.name+(p.online?'':' · Offline')}))];
   if(!options.some(p=>p.id===target)) target='here';
   fillSelect($('host'),options,target);
@@ -56,7 +67,7 @@ async function hosts() {
 async function connect(auto=false) {
   if(working)return;
   const seq=++pending;
-  connected=false;updateBusy(true);status('Reading keyboard settings…');
+  connected=false;updateBusy(true);
   try {
     await hosts();
     const targets=[target,...(auto?group.peers.filter(p=>p.online && p.id!==target).map(p=>p.id):[])];
@@ -67,18 +78,20 @@ async function connect(auto=false) {
     if (!result) throw err;
     if(seq!==pending)return;
     $('host').value=target;
+    $('host').title=target==='here'&&!group.remote?'This computer · '+group.here:'Computer with the keyboard';
     if(target!=='here')$('scope').textContent='Via Tailscale';
     connected=true;
     render(result,true);
     hide('battery',group.remote || target!=='here');
     hide('batteryLevel',true);
     if(!group.remote&&target==='here')refreshBattery();
-    status('Current settings read from the keyboard.');
+    status('');
   } catch(e) {
     status(e.message,true);
     $('device').textContent='Keyboard unavailable';
     $('link').textContent='';
     hide('tools',true);
+    hide('battery',true);
     hide('advanced',true);
     $('board').replaceChildren();hide('empty',false);document.querySelector('.plate').hidden=true;
     hide('controls',true);
@@ -88,14 +101,14 @@ async function apply(cmd) {
   if(!connected || working)return;
   updateBusy(true);
   const save=cmd.action==='save';
-  status(save?'Saving to the keyboard…':'Applying…');
+  status(save?'Saving to the keyboard…':'');
   try {
     const result=await send({...cmd,pid:state.pid,revision});
     render(result,['load','undo','redo','scene'].includes(cmd.action));
-    const messages={save:'Save command accepted by the keyboard.',idle:'Idle timer updated.',store:'Profile saved.',import:'Profile imported.',remove:'Profile removed.'};
+    const messages={save:'Saved to keyboard.',idle:'Idle timer updated.',undo:'Undone',redo:'Redone'};
     const custom=state.look&&(Layers.reacts(state.look)||Layers.moving(state.look));
-    if(custom)messages.save='Saved the closest built-in effect. KeyGlow keeps the full look while running.';
-    status(messages[cmd.action] || (custom?'Use Profiles to save the full look. Keep KeyGlow running for this effect.':'Live on the keyboard. Save to keep this lighting.'));
+    if(custom)messages.save='Base saved to keyboard. Save the full look in Profiles.';
+    status(messages[cmd.action] || '');
     return true;
   } catch(e) {status(e.message+' Refresh to read the current settings.',true);$('profileStatus').textContent=e.message;return false}
   finally {updateBusy(false);refreshAfter=Date.now()+3000}
@@ -155,14 +168,14 @@ function display() {
   const tab=category(mode),paint=tab===24;
   hide('motion',!(mode>=2 && mode<=22 || (paint && $('breath').checked)));
   $('board').classList.toggle('reactive',tab===19);
-  const zones=mode===25;
+  const zones=mode===25&&!zoneOverview;
+  $('keysTitle').textContent=zones?'Lighting zones':'Keys';
+  hide('modes',zones);
   $('board').classList.toggle('paint',paint || zones);
   hide('zones',!zones);hide('paintTools',!paint);
   if(zones)zoneOptions();
   const effect=group.effects.find(e=>e.id===mode);
-  const press=presses.find(e=>e.id===mode);
   for(const b of $('modes').children)attr(b,+b.dataset.mode===tab);
-  $('style').textContent=(layered()?null:effect?.name) || press?.name || ({0:'Off',1:'Solid',2:'Breathe',5:'Rainbow',23:'Per-key colors',24:'Per-key colors',25:'Two lighting zones'})[mode] || '';
   hide('listRow',tab!==10 && tab!==19);
   if(tab===10 || tab===19) {
     $('listLabel').textContent=tab===10?'Animation':'On press';
@@ -174,9 +187,10 @@ function display() {
   $('colorLabel').textContent=paint?'Brush':'Color';
   hide('speedRow',zones || mode===0 || mode===1 || (paint && !$('breath').checked && keys.every(Boolean)));
   $('hint').textContent=paint?'Click or drag across the keys to paint.':
-    mode===0?'The background stays dark. Press effects can still light the keys.':'';
+    mode===25?(zones?'Drag across the keyboard to assign keys to the selected zone.':'Zones are active. Select a lighting style to replace them.'):'';
   displayLayers();
   amounts();
+  for(const el of document.querySelectorAll('input[type=range]'))sliderFill(el);
   const previous=erasing;
   setBrush(brush);erasing=previous;attr($('erase'),erasing);
   draw();
@@ -202,11 +216,12 @@ function preview(key) {
     11:d*1.8-angle,12:.6+x*.45+y,13:x*.9+2*y,14:seed,15:seed};
   return hues[mode]!==undefined?rainbow(hues[mode]):brush;
 }
-function tint(el,value) {
-  const c=value?hex(value):'#303949';
-  el.style.backgroundColor=c;
-  const [r,g,b]=c.slice(1).match(/../g).map(v=>parseInt(v,16));
-  el.style.color=(r*.27+g*.63+b*.10)>146?'#101827':'#f4f7ff';
+function tint(el,value,strength=1) {
+  // Dim the keycap without fading out its legend.
+  const base=[39,47,62];
+  const [r,g,b]=value?Layers.rgb(value).map((v,i)=>Math.round(base[i]+(v-base[i])*strength)):base;
+  el.style.backgroundColor='rgb('+r+','+g+','+b+')';
+  el.style.color=(r*.27+g*.63+b*.10)>128?'#0a1425':'#f6f9ff';
 }
 function draw() {
   const width=Math.max(...model.keys.map(k=>k.x+k.w));
@@ -218,7 +233,7 @@ function draw() {
     el.className='cap'+(k.id==='knob'?' knob':'');
     const label=labels[k.id] ?? (k.label || (k.id.length<=3?k.id.toUpperCase():k.id.slice(0,4)));
     el.textContent=label;el.title=k.id;el.dataset.led=k.led;el.setAttribute('aria-label',k.id);
-    el.tabIndex=([24,25].includes(category(mode))||layered()&&look.press!=='none')?0:-1;
+    el.tabIndex=(category(mode)===24||mode===25&&!zoneOverview||layered()&&look.press!=='none')?0:-1;
     el.style.left=(k.x+.042)*100/width+'%'; el.style.width=(k.w-.084)*100/width+'%';
     el.style.top=(k.row+.042+(k.row===0?0:.18))*100/height+'%';
     el.style.height=.916*100/height+'%';
@@ -227,7 +242,7 @@ function draw() {
     if(mode===25 && zoneDraft.regions[k.led])el.classList.add('zoneB');
     el.onclick=e=>{
       if(layered() && mode!==24 && look.press!=='none'){tryKey(k);return}
-      if(e.detail===0 && (category(mode)===24 || mode===25) && !working){paintKey(el);commit()}
+      if(e.detail===0 && (category(mode)===24 || mode===25&&!zoneOverview) && !working){paintKey(el);commit()}
     };
     return el;
   }));
@@ -252,7 +267,8 @@ function commit() {
 function choose(id,fromList=false) {
   if(working || !connected)return;
   nativeWave=id===5 && fromList;
-  if(id===25){prepareZones();mode=25;display();status('Drag over keys to assign a zone. Choose Apply zones when ready.');return}
+  zoneOverview=false;
+  if(id===25){prepareZones();mode=25;display();status('');return}
   if(category(id)===24){
     if(category(mode)!==24) {
       keys=rememberedPaint || Array.from({length:model.count},()=>look.tint);
@@ -266,13 +282,13 @@ function choose(id,fromList=false) {
   }
 }
 $('board').onpointerdown=e=>{
-  if((category(mode)!==24 && mode!==25) || working || e.button!==0)return;
+  if((category(mode)!==24 && (mode!==25||zoneOverview)) || working || e.button!==0)return;
   e.preventDefault();drag=true;paintKey(e.target);
 };
 window.onpointermove=e=>{if(drag)paintKey(document.elementFromPoint(e.clientX,e.clientY))};
 window.onpointerup=window.onpointercancel=()=>{if(drag){drag=false;commit()}};
 $('refresh').onclick=()=>connect(target==='here');
-$('host').onchange=()=>{target=$('host').value;connect()};
+$('host').onchange=()=>{target=$('host').value;zoneOverview=false;connect()};
 for(const el of $('modes').children)el.onclick=()=>choose(+el.dataset.mode);
 $('list').onchange=()=>choose(+$('list').value,true);
 $('level').oninput=$('speed').oninput=amounts;
@@ -313,7 +329,7 @@ setInterval(async()=>{
     if(!result.detected)await connect(target==='here');
     else if(result.revision!==revision) {
       await connect(false);
-      if(connected)status('Updated from another panel or a scheduled profile.');
+      if(connected)status('Lighting updated.');
     }
   }catch{status('Connection interrupted. Check that KeyGlow RGB is open and refresh.',true)}
   finally{checking=false}

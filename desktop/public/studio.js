@@ -74,6 +74,7 @@ function zoneOptions() {
   $('zoneColor').value=hex(current.slice(1,3));
   $('zoneColor').disabled=![1,2,3,18,19,20,22].includes(current[0]);
   $('zoneRate').value=current[3];$('seconds').value=duration(current);
+  sliderFill($('zoneRate'));
   $('addSlot').disabled=steps.length>=5;$('dropSlot').disabled=steps.length<=1;
   zoneSummary();
 }
@@ -209,10 +210,22 @@ $('file').onchange=async e=>{
     if(await apply({action:'import',name:$('name').value.trim() || name,value}))$('profileStatus').textContent='Imported. Choose the profile to try it.';
   }catch{$('profileStatus').textContent='Choose a KeyGlow RGB profile file.'}
 };
-$('details').onclick=()=>{
-  hide('report',false);
-  $('report').textContent=connected?model.name+' · '+model.count+' lights · '+state.transport+' · Sleep after '+Math.round(state.sleep/60)+' min. Battery level is unavailable through this connection.':'Connect a keyboard first.';
-};
+function deviceDialog(title,rows) {
+  $('infoTitle').textContent=title;
+  $('report').textContent='';
+  $('deviceInfo').replaceChildren(...rows.flatMap(([label,value])=>{
+    const k=document.createElement('dt'),v=document.createElement('dd');
+    k.textContent=label;v.textContent=value;
+    return [k,v];
+  }));
+  $('info').showModal();
+}
+$('details').onclick=()=>deviceDialog('Device details',[
+  ['Keyboard',model.name],['Layout',model.variant],['Connection',state.transport],
+  ['Computer',$('host').selectedOptions[0].text],['Lights',model.count],
+  ['Brightness',$('pct').textContent],['Lights off after',$('idle').selectedOptions[0].text],
+  ['Deep sleep after',Math.round(state.sleep/60)+' min']
+]);
 const tested=new Set();
 function testID(code){
   if(/^Key[A-Z]$/.test(code))return code.slice(3).toLowerCase();
@@ -260,16 +273,21 @@ $('rates').onclick=()=>tuning('rates',{usb:set('usb'),radio:set('radio')});
 $('delay').onclick=()=>{if($('press').value && $('release').value)tuning('delay',{press:set('press'),release:set('release')})};
 $('sleepSet').onclick=()=>tuning('sleep',{sleep:set('sleep')});
 async function refreshBattery(manual=false) {
-  if(manual){hide('report',false);$('report').textContent='Checking the local Bluetooth battery reading…'}
+  if(manual){
+    deviceDialog('Battery',[['Keyboard',model.name],['Connection',state.transport]]);
+    $('report').textContent='Checking for a Bluetooth reading…';
+    $('battery').setAttribute('aria-expanded','true');
+  }
   try {
     const {level}=await settings('battery');
     if(target!=='here'||!connected)return;
     hide('batteryLevel',level===null);
     $('batteryLevel').textContent=level===null?'':level+'%';
     $('batteryLevel').classList.toggle('low',level!==null&&level<20);
-    if(manual)$('report').textContent=level===null?'No Bluetooth battery reading. The cable and receiver do not report a level.':'Last battery reading on this computer · '+level+'%';
-  }catch(e){if(manual)$('report').textContent=e.message}
+    if(manual&&$('infoTitle').textContent==='Battery')$('report').textContent=level===null?'No Bluetooth reading available. The cable and receiver don’t report battery level.':'Last Bluetooth reading · '+level+'%';
+  }catch(e){if(manual&&$('infoTitle').textContent==='Battery')$('report').textContent=e.message}
 }
+$('info').onclose=()=>$('battery').removeAttribute('aria-expanded');
 $('battery').onclick=()=>refreshBattery(true);
 setInterval(()=>{if(connected&&!document.hidden&&target==='here'&&!group.remote)refreshBattery()},300000);
 document.addEventListener('keydown',event=>{
@@ -283,7 +301,7 @@ document.addEventListener('keydown',event=>{
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function motionLabel(){$('motion').textContent=paused?'Play preview':'Pause preview'}
 motionLabel();
-$('motion').onclick=()=>{paused=!paused;motionLabel();if(paused)draw()};
+$('motion').onclick=()=>{paused=!paused;motionLabel()};
 function animated(k,t) {
   const x=(k.x+k.w/2)/model.width,y=(k.row+.5)/model.rows;
   const dx=x-.5,dy=(y-.5)*model.rows/model.width,r=Math.hypot(dx,dy);
@@ -304,14 +322,14 @@ function animated(k,t) {
   return [hue(field[mode]-t),1];
 }
 setInterval(()=>{
-  if(paused || !connected || working || document.hidden || $('motion').hidden || document.querySelector('dialog[open]'))return;
+  if(!connected || working || document.hidden || document.querySelector('dialog[open]'))return;
+  if(!mockHits.length&&(paused||$('motion').hidden))return;
   const now=performance.now(),t=now/1000*(.04+set('speed')/500);
   if(layered()){showAnimation(now);return}
   const caps=$('board').children;
   model.keys.forEach((k,i)=>{
     const [color,strength]=animated(k,t);
     if(!caps[i])return;
-    tint(caps[i],color);
-    caps[i].style.opacity=.25+.75*strength;
+    tint(caps[i],color,strength);
   });
 },66);

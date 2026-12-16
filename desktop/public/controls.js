@@ -40,10 +40,11 @@ function displayLayers(){
   const custom=active&&(Layers.reacts(look)||Layers.moving(look));
   $('save').textContent=custom?'Save base to keyboard':'Save to keyboard';
   $('save').title=custom?'Save the closest effect the keyboard can run alone. Profiles keep the full look.':'Keep this lighting after power off';
-  hide('pressPanel',!active);hide('independent',active);
-  attr($('zoneToggle'),mode===25);
+  hide('pressPanel',!active);hide('independent',active||mode===25);
+  const editing=mode===25&&!zoneOverview;
+  attr($('zoneToggle'),editing);attr($('lighting'),!editing);
   $('board').classList.toggle('reactive',show);
-  hide('motion',!active?mode===25:!(Layers.moving(look)||show));
+  hide('motion',active?!Layers.moving(look):mode===25);
   hide('breathRange',!active||!Layers.breath(look));
   for(const name of ['size','duration','travel','low','high'])$(name).value=look[name];
   $('speed').min=active?0:1;$('speed').max=active?100:255;
@@ -68,10 +69,7 @@ function displayLayers(){
     hide('travelRow',['glow','tap'].includes(look.press));
     hide('tweaks',!tuneOpen);
     $('fine').setAttribute('aria-expanded',String(tuneOpen));
-    $('reactionHelp').textContent=soft?'The keyboard handles the fade.':
-      same(look.tint,look.ink)&&look.palette==='fixed'&&[1,2].includes(mode)?
-      'Choose a different press color to see the effect.':'KeyGlow runs this effect locally while open.';
-    $('try').textContent=soft?'Preview':'Try it';
+    hide('contrast',!(same(look.tint,look.ink)&&look.palette==='fixed'&&[1,2].includes(mode)));
   }
   ranges();
 }
@@ -95,7 +93,7 @@ function chooseReaction(name) {
 }
 function tryKey(k) {
   if(!k||working||look.press==='none')return;
-  if(paused){paused=false;motionLabel()}
+  if(paused&&Layers.moving(look)){paused=false;motionLabel()}
   const t=(performance.now()-epoch)/1000;
   mockHits.push(Layers.hit(look,k,t,cycleIndex++));
   if(!Layers.native(look))send({action:'tryPress',led:k.led}).catch(e=>status(e.message,true));
@@ -109,14 +107,20 @@ function showAnimation(now){
   model.keys.forEach((k,i)=>{
     if(!caps[i])return;
     const c=colors[k.led];
-    tint(caps[i],c);
-    caps[i].style.opacity=c?String(.19+.81*level):'1';
+    tint(caps[i],c,level);
   });
 }
 for(const b of $('reactions').children)b.onclick=()=>chooseReaction(b.dataset.press);
 $('fine').onclick=()=>{tuneOpen=!tuneOpen;displayLayers()};
-$('zoneToggle').onclick=()=>mode===25?connect(false):choose(25);
-$('try').onclick=()=>tryKey(model.keys.find(k=>k.id==='h')||model.keys[Math.floor(model.keys.length/2)]);
+$('zoneToggle').onclick=()=>{
+  if(mode!==25)choose(25);
+  else if(zoneOverview){zoneOverview=false;display()}
+  window.scrollTo(0,0);
+};
+$('lighting').onclick=()=>{
+  if(mode===25&&!zoneOverview){zoneOverview=true;connect(false)}
+  window.scrollTo(0,0);
+};
 $('clearPaint').onclick=()=>{keys.fill(null);dirty=true;commit()};
 $('baseHue').oninput=()=>{const v=spectrumColor(+$('baseHue').value);$('color').value=hex(v);$('hex').value=hex(v).toUpperCase()};
 $('baseHue').onchange=()=>changeColor($('color').value);

@@ -12,13 +12,13 @@ npm ci --ignore-scripts
 npm start
 ```
 
-The app opens a panel at http://127.0.0.1:48731. The sliders button in the header opens **Computers and sharing**. Closing the panel leaves the controller available to your other computers until you choose **Quit KeyGlow RGB** there. The command `node main.js --serve` starts without opening the panel.
+The app opens a panel at http://127.0.0.1:48731. Choose **Computers** in the sidebar for sharing settings. Closing the panel leaves the controller available to your other computers until you choose **Quit KeyGlow RGB** there. The command `node main.js --serve` starts without opening the panel.
 
 On Linux the current desktop user needs read and write access to the keyboard’s hidraw control interface. The app does not install rules, drivers or background services. If the USB permission is missing, remote control of a paired computer can still work. On a Mac that asks for USB accessory permission, approve the keyboard before connecting.
 
 ## Choose a look
 
-- Choose a background under **Keys**. For a steady color with a flash of light as you type, choose **Solid** and set the color. Under **When pressed**, select **Glow** and choose a different press color. **Try it** sends a sample press to the lights. You can also choose **Solid + Glow** in **Profiles**.
+- Choose a background under **Keys**. For a steady color with a flash of light as you type, choose **Solid** and set the color. Under **When pressed**, select **Glow** and choose a different press color. Click a preview key to test it. You can also choose **Solid + Glow** in **Profiles**.
 - **When pressed** also offers Tap, Ripple, Sweep and Cross. Pick one color, cycle through colors or randomize them. Use **Fine-tune** to adjust the size, duration or travel speed where applicable. **Nothing** leaves just the background. With **Off**, a reaction can still light dark keys. **Soft fade** uses a built-in reaction with fewer adjustments.
 - Under **Breathe**, drag the two ends of **Brightness range** to set the minimum and maximum as percentages of the main brightness. **Speed** shows seconds for one full cycle. A shorter time means faster breathing.
 - **Rainbow** can stay still or drift. **Effects** lists all 15 built-in animations. These and **Zones** run independently on the keyboard and do not support a second layer of custom reactions.
@@ -39,7 +39,7 @@ In **Daily schedule**, choose a profile and a start time in the host computer’
 
 ## Keyboard tools
 
-The key test highlights positions only inside its window. Closing it clears the test. **Check battery** reads the local operating system’s last available Keychron Bluetooth reading. The receiver and cable cannot supply a battery percentage. A missing Bluetooth reading does not prevent lighting control.
+The sidebar keeps keyboard tools in view. In narrow windows, they move to the top. **Device details** shows the layout, connection, brightness and timers. **Test keys** highlights positions only inside its window. Closing it clears the test. **Battery** reads the local operating system’s last available Keychron Bluetooth reading. The receiver and cable cannot supply a battery percentage. A missing Bluetooth reading does not prevent lighting control.
 
 **Typing and sleep** is available on the host with a locally attached Q1 Ultra 8K ANSI. Change how often it reports via cable and receiver, set the debounce delay for each switch transition, or choose when it sleeps. Apply one section at a time. The app reads the values back to confirm them. Profiles and remote requests never change these settings. For remapping, macros and firmware, the panel links to [Keychron Launcher](https://launcher.keychron.com/).
 

@@ -117,6 +117,6 @@ const Layers=(()=>{
     if(s.base===0)level=peak;
     return {colors,level};
   }
-  return {defaults,check,infer,breath,period,life,moving,native,reacts,scale,baseColor,hit,frame,color};
+  return {defaults,check,infer,breath,period,life,moving,native,reacts,scale,baseColor,hit,frame,color,rgb};
 })();
 if(typeof module!=='undefined')module.exports=Layers;

@@ -12,6 +12,22 @@ const {handler}=require('./main');
 const net=require('./network');
 const q1=models.find(m=>m.pid===0x1210);
 
+test('The editor and keyboard tools have unique, reachable controls',()=>{
+  const source=file=>fs.readFileSync(path.join(__dirname,'public',file),'utf8');
+  const html=source('index.html');
+  const refs=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+  const ids=new Set(refs);
+  assert.equal(ids.size,refs.length);
+  const sidebar=html.match(/<aside\b[^>]*>[\s\S]*?<\/aside>/)?.[0];
+  assert(sidebar);
+  assert.doesNotMatch(sidebar,/<details\b/);
+  for(const id of ['testKeys','advanced','battery','details','library','zoneToggle','settings'])
+    assert(sidebar.includes('id="'+id+'"'),id);
+  for(const file of ['app.js','studio.js','controls.js'])
+    for(const [,id] of source(file).matchAll(/(?:\$|\bhide)\('([^']+)'/g))
+      assert(ids.has(id),file+' refers to missing #'+id);
+});
+
 test('Native HID library can enumerate devices on this operating system',()=>{
   assert.ok(Array.isArray(devices()));
 });

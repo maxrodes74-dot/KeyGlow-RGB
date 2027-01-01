@@ -2,15 +2,30 @@
 
 # KeyGlow RGB
 
-Control a Keychron Ultra 8K keyboard on **Windows, macOS or Linux**. Use a cable or the 2.4 GHz receiver. An optional Tailscale connection lets another computer change the lights while the receiver stays where it is.
+Set per-key colors, schedule lighting profiles and choose how a Keychron Ultra 8K lights up as you type. To change the lights, connect by cable or the 2.4 GHz receiver. Bluetooth alone won’t work.
 
-The [shared panel](desktop/README.md) has separate **Keys** and **When pressed** controls. For example, choose **Solid** with a blue background and **Glow** with a white press color. **Breathe** has independent low and high brightness limits and a separate speed control. Set a rainbow to drift or hold still, paint individual keys, or choose one of 15 keyboard animations.
+| Choose an app | Get started |
+| --- | --- |
+| **KeyGlow RGB** for Windows, macOS and Linux | [Run the shared panel from source](desktop/README.md#start-from-source) with Node.js 22 or newer. |
+| **RzerRGB** for macOS 13 or newer | [Download the original Mac menu bar app](#download) for Keychron Ultra 8K and Razer Reclusa Mini 65%. |
 
-Use **Profiles** to try presets, name your own looks, export them and set a daily schedule. **Zones** lets two groups of keys run different effects. Click again or right-drag to remove keys from a zone. The arrows above the keyboard undo and redo one stroke at a time. The sidebar gives you direct access to the key test, battery and device details. On a local Q1 Ultra 8K ANSI, open **Typing & sleep** to set USB and receiver polling rates, switch debounce and deep sleep.
+Run one controller at a time on the computer holding the receiver. You can also [control KeyGlow from another computer](desktop/README.md#use-another-computer) over Tailscale.
+
+## Give WASD a different color
+
+Open **Zones**, select **Zone B**, choose **WASD** and click **+** (Add group). Choose **Solid** and pick a color for those four keys. The underline shows which keys belong to Zone B. Click **Apply zones** to send the preview to the keyboard.
+
+<p align="center"><img src="docs/keyglow-zones.png" width="640" alt="KeyGlow Zones on a simulated Q1 Ultra 8K. W, A, S and D are pink in Zone B. The other 78 keys are cyan in Zone A."></p>
+
+Click a selected key again or right-drag to remove keys from the zone. The arrows above the keyboard undo and redo one stroke at a time.
+
+## More in the shared panel
+
+- **Lighting** has separate **Keys** and **When pressed** controls. Try **Solid** with a blue background and **Glow** with a white press color. Set the brightness range and speed for **Breathe**, let a rainbow drift or hold still, paint individual keys, or choose one of 15 keyboard animations.
+- **Profiles** lets you try presets, name and export your own looks, and [set a daily schedule](desktop/README.md#profiles-and-scheduling).
+- The sidebar includes the key test, battery level and device details. On a local Q1 Ultra 8K ANSI, open **Typing & sleep** to set USB and receiver polling rates, switch debounce and deep sleep.
 
 Keep KeyGlow running on the computer holding the receiver for custom press effects, precise breathing limits and rainbow drift. **Save base to keyboard** stores the closest effect the keyboard can play alone. Use **Profiles** for the full combination. Custom reactions use switch positions locally while selected. KeyGlow does not save or forward keypresses. The separate key tester clears its highlights when closed.
-
-The shared panel uses the original Mac app’s layouts and animation catalog. The native Mac menu bar app below remains available, including its Razer controls. Run only one controller at a time on the computer holding the receiver.
 
 **Hardware checks** cover the Q1 Ultra 8K ANSI with the Ultra-Link receiver on Windows and the original Mac app. Other Ultra 8K models have generated layouts. Automated checks on hosted machines are separate from tests with a physical keyboard.
 
@@ -72,11 +87,13 @@ different firmware and are not supported.
 
 ## Get it
 
-You need a Mac on macOS 13 or later. Apple silicon and Intel both work.
+For KeyGlow RGB on Windows, macOS or Linux, [start the shared panel](desktop/README.md#start-from-source).
+
+The original RzerRGB menu bar app requires macOS 13 or later. Apple silicon and Intel both work.
 
 ### Download
 
-1. Download `RzerRGB-x.y.z.zip` from the [original Mac release](https://github.com/maxrodes74-dot/KeyGlow-RGB/releases/tag/v1.2.0).
+1. Download `RzerRGB-1.2.0.zip` from the [original Mac release](https://github.com/maxrodes74-dot/KeyGlow-RGB/releases/tag/v1.2.0).
 2. Unzip it and drag `RzerRGB.app` to your Applications folder.
 3. Open it. The app is not notarized by Apple, so the first time macOS refuses to open it.
    Go to **System Settings > Privacy & Security**, scroll down, and choose **Open Anyway**.
